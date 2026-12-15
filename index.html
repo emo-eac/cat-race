@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cat Race</title>
+<meta name="theme-color" content="#04202c">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="A race route optimiser for beach catamarans. Set a course of marks, wind, current and boat polars, and it plots the fastest route around the course with tack and gybe points, laylines and target angles. A race simulation shows the route re-optimising as the wind shifts. Similar to weather routing or isochrone routing software for inshore racing.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#04202c;--panel:#0a3242;--line:#174a5e;--ink:#f4fbff;--dim:#9cc3d3;--acc:#ff5a1f;--go:#2fe08a;--warn:#ffd23f;--bad:#ff3b3b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:14px 16px 32px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}header,#legs{grid-column:1/-1}}
+header h1{font:800 clamp(30px,5vw,44px)/1.05 "Barlow Condensed",sans-serif;margin:0}
+header p{margin:4px 0 0;color:var(--dim);max-width:70ch}
+section{background:var(--panel);border-radius:16px;padding:14px}
+h2{font:600 18px/1.2 Barlow,sans-serif;margin:0 0 10px}
+.num{font-family:"Barlow Condensed",sans-serif;font-weight:800;font-variant-numeric:tabular-nums}
+#mw{position:relative;width:100%;aspect-ratio:1/1;max-height:78vh;background:#06303f;border-radius:12px;overflow:hidden;touch-action:none}
+#gl{position:absolute;inset:0}#gl.off{display:none}
+#map{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+#mapbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+#mapbar select{width:auto}#build.on{background:var(--warn);color:#211}
+#mapbar label.up{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font:600 16px Barlow,sans-serif;color:var(--ink);background:var(--line);border-radius:12px;min-height:44px;padding:6px 14px;cursor:pointer}
+#mapbar label.up input{position:absolute;opacity:0;inset:0;cursor:pointer}
+#mapmsg{font-size:13px;color:var(--dim);margin:0 0 8px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.stats div{background:var(--bg);border-radius:10px;padding:8px}
+.stats .lab{font-size:13px;color:var(--dim)}.stats .num{font-size:clamp(24px,5vw,34px);line-height:1}
+.lab{font-size:13px;color:var(--dim)}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{display:grid;gap:4px;font-size:13px;color:var(--dim)}
+input,select,textarea{font:500 16px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:8px;width:100%}
+textarea{font:13px/1.35 ui-monospace,Menlo,monospace;height:190px;white-space:pre;overflow:auto}
+button{font:600 16px Barlow,sans-serif;color:var(--ink);background:var(--line);border:0;border-radius:12px;min-height:44px;padding:6px 14px}
+button.main{background:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--warn);outline-offset:1px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+#targets div{background:var(--bg);border-radius:10px;padding:8px}
+#targets .num{font-size:28px;line-height:1}
+#err{color:var(--warn);font-size:14px;min-height:1em}
+#live{margin-top:10px;font-size:17px}
+#live b{color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--dim);font-weight:600;font-size:13px}
+th:first-child,td:first-child{text-align:left}
+.note{font-size:13px;color:var(--dim);margin:8px 0 0}
+#lp td,#lp th{text-align:center;padding:6px 4px;font-variant-numeric:tabular-nums}#lp td.g{color:var(--go)}#lp td.b{color:var(--acc)}#lp td.e{color:var(--line)}
+#race{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 8px 8px}
+#race[hidden]{display:none}
+#rbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+#rbar .seg{display:flex;background:var(--panel);border-radius:12px;padding:3px;gap:3px}
+#rbar .seg button{min-height:44px;background:transparent}#rbar .seg button.on{background:var(--ink);color:var(--bg)}
+#rclock{font-size:30px;margin-left:auto}
+#rbar button{padding:6px 10px}
+#rbody{flex:1;display:flex;gap:8px;min-height:0}
+#rmap{flex:1;min-height:0;position:relative}#rmap #mw{aspect-ratio:auto;height:100%;max-height:none}
+#rtiles{display:grid;gap:8px;min-height:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));grid-auto-rows:1fr;flex:1}
+#rtiles div{background:var(--panel);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;min-height:0;overflow:hidden}
+#rtiles .lab{font-size:15px}#rtiles .sub.big{font-size:clamp(17px,3.2vmin,28px);color:var(--ink);font-weight:600;white-space:normal;line-height:1.2}
+#rtiles .br2,#sTack .br2{display:block;font-size:.5em;margin-top:4px}
+#rtiles .br,#sTack .br{font-size:.42em;white-space:nowrap}#rtiles .num{white-space:nowrap}#rtiles .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#rtiles .num{font-size:clamp(34px,7.5vmin,96px);line-height:1}#rtiles .sub{font-size:14px;color:var(--dim)}
+#race.chart #rtiles{flex:0 0 auto;width:min(36%,340px);grid-template-columns:1fr}
+#race.chart #rtiles .num{font-size:clamp(26px,5vmin,52px)}
+#race.chart #rtiles div:nth-child(n+6){display:none}#rtiles{overflow:hidden}
+#race.nums #rmap{display:none}
+#race.nums #rtiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(orientation:portrait){#race.nums #rtiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(orientation:portrait){#race.chart #rbody{flex-direction:column}#race.chart #rtiles{width:auto;grid-template-columns:repeat(2,minmax(0,1fr));flex:0 0 auto}#race.chart #rtiles div:nth-child(n+5){display:none}}
+#panels{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+#panels button{min-height:40px;background:var(--panel);color:var(--dim)}#panels button.on{background:var(--ink);color:var(--bg)}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.ph h2{margin:0}
+fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.55}fieldset:disabled *{cursor:not-allowed}
+button.lock{min-height:44px;background:var(--line);background-image:linear-gradient(var(--warn),var(--warn));background-repeat:no-repeat;background-size:0 100%}
+button.lock.holding{color:#211;background-size:100% 100%;transition:background-size 1.5s linear}
+button.lock.open{background:var(--warn);color:#211}
+.hide{display:none!important}
+.lights{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--dim)}
+.lights span{display:inline-flex;align-items:center;gap:5px;background:var(--panel);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.lights i{width:10px;height:10px;border-radius:50%;background:#55717d;display:inline-block}
+.lights i.ok{background:var(--go)}.lights i.old{background:var(--warn)}.lights i.bad{background:var(--bad)}
+#rlights{flex:1 1 100%;order:9}
+#dlog{max-height:260px;overflow:auto;font:500 13px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);border-radius:10px;padding:8px}
+#dlog div{white-space:pre-wrap}#dlog .ok{color:var(--go)}#dlog .bad{color:var(--bad)}#dlog .info{color:var(--dim)}
+#calRead{font-size:15px;margin:8px 0 0}
+#pin{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px}
+#pin[hidden]{display:none}
+#pin h2{font:800 30px "Barlow Condensed",sans-serif;margin:0}
+#pinDots{display:flex;gap:12px}#pinDots i{width:18px;height:18px;border-radius:50%;border:2px solid var(--dim)}#pinDots i.f{background:var(--ink);border-color:var(--ink)}
+#pinPad{display:grid;grid-template-columns:repeat(3,76px);gap:10px}#pinPad button{min-height:64px;font:800 28px "Barlow Condensed",sans-serif;background:var(--panel)}
+#pinMsg{min-height:22px;color:var(--warn);text-align:center;max-width:320px}
+#pinForgot{background:transparent;color:var(--dim);font-size:14px}
+.side{display:grid;gap:12px;align-content:start}
+.stats.live{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div id="panels" aria-label="Show panels"><span class="lab">Show</span><button data-p="chartP">Chart</button><button data-p="condP">Conditions</button><button data-p="polP">Polars</button><button data-p="liveP">Instruments</button><button data-p="logP">Data log</button></div>
+  <div id="lights" class="lights" aria-label="Data sources"></div>
+  <h1>Cat Race</h1>
+  <p>Fastest route round the course from your polars, wind and current, with tack and gybe points. Load the OpenSeaMap buoys around you and tap them to build the course, or drag marks on the map. Run the race to watch it re-route as the wind shifts.</p>
+</header>
+
+<section>
+  <div id="chartP">
+  <div id="mapbar">
+    <select id="base" aria-label="Map"><option value="chart">Chart: OpenStreetMap + OpenSeaMap</option><option value="sat">Satellite + OpenSeaMap</option><option value="off">No map</option></select>
+    <button id="buoys">Load nearby buoys</button>
+    <button id="build">Build course from buoys</button>
+    <button id="centre">Centre on course</button>
+  </div>
+  <p id="mapmsg"></p>
+  <div id="mw"><div id="gl"></div><canvas id="map"></canvas></div>
+  </div>
+  <div class="stats">
+    <div><div class="lab">Course time</div><div class="num" id="sTime">--</div></div>
+    <div><div class="lab">Distance sailed</div><div class="num" id="sDist">--</div></div>
+    <div><div class="lab">Tacks / gybes</div><div class="num" id="sMan">--</div></div>
+    <div><div class="lab">Median SOG</div><div class="num" id="sAvg">--</div><div class="lab" id="sAvgL">min / max</div></div>
+  </div>
+  <div class="stats live">
+    <div><div class="lab">Speed vs polar</div><div class="num" id="sPol">--</div><div class="lab" id="sPolL">Run the race to see live numbers</div></div>
+    <div><div class="lab">Lift or knock</div><div class="num" id="sShift">--</div><div class="lab" id="sShiftL">Against the mean wind of the last shift period</div></div>
+    <div><div class="lab">Steer to target</div><div class="num" id="sSteer">--</div><div class="lab" id="sSteerL">Up = toward the wind, down = away</div></div>
+    <div><div class="lab">VMG vs target</div><div class="num" id="sVmg">--</div><div class="lab" id="sVmgL">Target angle from your polar</div></div>
+    <div><div class="lab">Last tack or gybe</div><div class="num" id="sLoss">--</div><div class="lab" id="sLossL">Metres lost vs target VMG over 20 s</div></div>
+    <div><div class="lab">Tacking angle (last tack)</div><div class="num" id="sTack">--</div><div class="lab" id="sTackL">Heading change through each tack, settled 15 s after</div></div>
+    <div><div class="lab">Hull flight</div><div class="num" id="sHeel">--</div><div class="lab" id="sHeelL">From the Calypso roll sensor; simulated here</div></div>
+    <div><div class="lab">Wind trend</div><div class="num" id="sGust">--</div><div class="lab" id="sGustL">Now vs last minute</div></div>
+  </div>
+  <div class="btns">
+    <button class="main" id="run">Run race with shifts</button>
+    <button id="raceOpen">Race screen</button>
+    <button id="stop">Stop</button>
+    <button id="wl">Windward-leeward</button>
+    <button id="tri">Triangle</button>
+  </div>
+  <div id="live">Route uses steady wind. The race run adds oscillating shifts and re-routes from where the boat is every 30 seconds, and at once on any shift of 4° or more.</div>
+</section>
+
+<div class="side">
+<section id="liveP">
+  <div class="ph"><h2>Instruments</h2></div>
+  <div class="f">
+    <label>Race source<select id="src"><option value="live">Live: GPS + Calypso</option><option value="sim">Simulation (practice)</option></select></label>
+    <label>Heading from<select id="hdgSrc"><option value="gps">GPS course</option><option value="cal">Calypso compass (Portable only)</option></select></label>
+    <label>AWA offset (°)<input id="awaOff" type="number" value="0" min="-30" max="30"></label>
+    <label>Mark rounded within (m)<input id="mrad" type="number" value="25" min="5" max="100"></label>
+    <label>Upwind upwash correction (°)<input id="upw" type="number" value="0" min="-10" max="15" step="0.5"></label>
+    <label>Heel zero (°)<input id="roll0" type="number" value="0" step="0.1"></label>
+  </div>
+  <div class="btns">
+    <button class="main" id="calBtn">Connect Calypso</button>
+    <button id="gpsBtn">Start GPS</button>
+    <button id="levelBtn">Set level now</button>
+  </div>
+  <div id="calSug" class="note" style="font-size:15px;color:var(--ink)">Calibration: sail a few tacks in steady wind and the app suggests corrections here.</div>
+  <div id="calRead" class="num">Calypso: not connected · GPS: off</div>
+  <p class="note">The Calypso Mini sends apparent wind speed and angle once a second. Heading comes from the GPS (corrected for current) and heel for Hull flight from the phone's own motion sensors, so mount the phone firmly, screen facing aft or forward. SOG and course come from the phone's GPS. A Calypso Portable with a compass can supply heading and heel instead. True wind is worked out from both, and takes over from the Open-Meteo forecast as live samples build up (full weight after about a minute). With the boat level and still (on the trolley or beach) and the phone in its mount, tap Set level now to zero heel. Redo it if you move the phone mount. AWA offset fixes a sensor not lined up with the centreline; upwash correction removes the sails bending the wind at the sensor upwind (it fades out by 90° AWA). Both are suggested automatically from your tacks. Bluetooth works in Chrome on Android once the app is opened from its web address, not inside Claude.</p>
+</section>
+<section id="logP">
+  <div class="ph"><h2>Data log</h2><button id="logClr">Clear</button></div>
+  <div id="dlog" aria-live="polite"></div>
+  <p class="note">Every data update is logged with the time, so you can see the app is alive: Open-Meteo, map tiles, buoys, polars, GPS and the Calypso link. The lights at the top show how fresh each source is: green fresh, amber getting old, red lost.</p>
+</section>
+<section id="condP">
+  <div class="ph"><h2>Conditions</h2></div>
+  <fieldset id="condF">
+  <div class="btns" style="margin:0 0 6px"><button id="om">Fetch from Open-Meteo</button></div>
+  <p class="note" id="omsg" style="margin:0 0 10px">Pulls wind from four models side by side (ECMWF IFS 0.25°, ECMWF AIFS, NCEP GFS, DWD ICON) and compares them, plus current and waves from Open-Meteo marine. Agreement means trust the forecast; disagreement means expect shifts.</p>
+  <div id="models" style="overflow-x:auto;margin-bottom:10px"></div>
+  <div class="f">
+    <label>Wind from (°)<input id="twd" type="number" value="0" min="0" max="359"></label>
+    <label>Wind speed (kn)<input id="tws" type="number" value="12" min="2" max="35" step="0.5"></label>
+    <label>Current to (°)<input id="cd" type="number" value="90" min="0" max="359"></label>
+    <label>Current (kn)<input id="cs" type="number" value="0.6" min="0" max="5" step="0.1"></label>
+    <label>Waves (m)<input id="wav" type="number" value="0.3" min="0" max="5" step="0.1"></label>
+    <label>Boat age / note<input id="bnote" type="text" placeholder="e.g. new main"></label>
+    <label>Shift size ± (°)<input id="amp" type="number" value="10" min="0" max="40"></label>
+    <label>Shift period (min)<input id="per" type="number" value="6" min="1" max="30" step="0.5"></label>
+    <label>Tack loss (s)<input id="tack" type="number" value="8" min="0" max="30"></label>
+    <label>Gybe loss (s)<input id="gybe" type="number" value="4" min="0" max="30"></label>
+    <label>Hull flying from (°)<input id="hfly" type="number" value="5" min="0" max="30"></label>
+    <label>Heel alarm above (°)<input id="hmax" type="number" value="18" min="5" max="45"></label>
+  </div>
+  </fieldset>
+  <div id="targets"></div>
+</section>
+<section id="polP">
+  <div class="ph"><h2>Polars</h2></div>
+  <fieldset id="polF">
+  <div class="f" style="margin-bottom:10px">
+    <label>Boat<select id="boat"><option>Dart 20</option><option>Tornado</option></select></label>
+    <label>Upload polar (.csv or .txt)<input id="file" type="file" accept=".csv,.txt,.pol,.tsv,text/csv,text/plain"></label>
+  </div>
+  <textarea id="pol" spellcheck="false"></textarea>
+  <div id="err"></div>
+  <div class="btns"><button id="polTpl">Download CSV template</button></div>
+  <p class="note">Sample numbers for a 20 ft cat, not real Dart 20 or Tornado data. Best format: a .csv saved from Excel or Google Sheets. First row is TWA\TWS then the wind speeds in knots; then one row per true wind angle with boat speeds in knots. Tab-separated .txt and Expedition-style files (one row per wind speed: TWS, then angle and speed pairs) load too. Commas, semicolons, tabs or spaces all work, and decimal commas work with semicolons.</p>
+  </fieldset>
+</section>
+</div>
+
+<section id="learn" style="grid-column:1/-1">
+  <h2>Learned polar: best SOG by true wind angle and wind speed</h2>
+  <p class="note" style="margin:0 0 10px">Every race logs the best 10-second average SOG in each cell, per boat. Days with current of 1 kn or more, or waves of 1 m or more, are flagged so they can be left out. Colour compares with the uploaded polar: green at or above it, orange more than 10% below.</p>
+  <div class="btns" style="margin:0 0 10px;align-items:center">
+    <label style="display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink)"><input id="excl" type="checkbox" checked style="width:22px;height:22px"> Leave out flagged days</label>
+    <button id="usePol">Use as polar</button><button id="copyPol">Copy table</button><button id="clrLog">Clear log</button>
+  </div>
+  <div style="overflow-x:auto"><table id="lp"></table></div>
+  <h2 style="margin-top:16px">Sessions and performance over time</h2>
+  <p class="note" style="margin:0 0 10px">Performance is each session's average speed across its cells, as a share of the best ever recorded in the same cells. A falling trend on clean days points to boat or sail wear.</p>
+  <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Boat</th><th>Source</th><th>Current</th><th>Waves</th><th>Note</th><th>Cells</th><th>Performance</th></tr></thead><tbody id="sess"></tbody></table></div>
+</section>
+
+<section id="legs">
+  <h2>Legs</h2>
+  <div style="overflow-x:auto"><table><thead><tr><th>Leg</th><th>Time</th><th>Sailed</th><th>Tacks/gybes</th><th>Avg TWA</th><th>Median SOG</th><th>Min / max</th></tr></thead><tbody id="legRows"></tbody></table></div>
+</section>
+</main>
+<div id="pin" hidden>
+  <h2 id="pinT">Enter PIN</h2>
+  <div id="pinDots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="pinMsg"></div>
+  <div id="pinPad"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button><button>7</button><button>8</button><button>9</button><button data-k="x">⌫</button><button>0</button><button data-k="c">Clear</button></div>
+  <button id="pinForgot">Forgot PIN</button>
+</div>
+<div id="race" hidden>
+  <div id="rbar">
+    <div class="seg"><button id="rChart">Chart</button><button id="rNum">Numbers</button></div>
+    <span id="rclock" class="num">--:--</span>
+    <button id="rStart" class="main">Start race</button><button id="rMark" class="lock">Hold: mark rounded</button><button id="raceClose" class="lock">Hold to exit</button>
+    <div id="rlights" class="lights"></div>
+  </div>
+  <div id="rbody"><div id="rmap"></div><div id="rtiles"></div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id),D=Math.PI/180,KN=0.514444;
+const SAMPLE=`TWA\\TWS	6	8	10	12	14	16	20
+40	6.0	7.6	9.0	10.0	10.6	11.0	11.6
+45	6.8	8.6	10.2	11.3	12.0	12.4	13.0
+52	7.6	9.6	11.4	12.8	13.6	14.2	15.0
+60	8.2	10.4	12.6	14.2	15.2	16.0	17.0
+75	9.0	11.6	14.0	15.8	17.2	18.2	19.6
+90	9.4	12.2	14.8	16.8	18.4	19.6	21.0
+110	9.4	12.4	15.2	17.4	19.2	20.6	22.4
+120	9.2	12.2	15.0	17.4	19.4	21.0	23.0
+135	8.4	11.2	14.0	16.6	18.8	20.6	23.0
+150	7.0	9.4	11.8	14.2	16.4	18.4	21.2
+165	5.6	7.4	9.4	11.4	13.4	15.2	18.0
+180	5.0	6.6	8.4	10.2	12.0	13.8	16.4`;
+let st={};try{st=JSON.parse(localStorage.getItem('catroute')||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem('catroute',JSON.stringify(st))}catch(e){}};
+const ids=['wav','bnote','twd','tws','cd','cs','amp','per','tack','gybe','hfly','hmax'];
+ids.forEach(i=>{if(st[i]!=null)$(i).value=st[i]});
+const ids2=['src','hdgSrc','awaOff','mrad','upw','roll0'];
+ids2.forEach(i=>{if(st[i]!=null)$(i).value=st[i];$(i).addEventListener('change',()=>{st[i]=$(i).value;save();runLabel()})});
+st.pols=st.pols||{};st.boat=st.boat||'Dart 20';$('boat').value=st.boat;
+$('pol').value=st.pols[st.boat]||SAMPLE;
+$('boat').onchange=()=>{st.boat=$('boat').value;$('pol').value=st.pols[st.boat]||SAMPLE;compute()};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  let txt=await f.text();
+  // drop comment lines and Expedition/ORC style headers that start with text other than the TWA row
+  txt=txt.split(/\r?\n/).filter(l=>l.trim()&&!/^\s*[#!]/.test(l)).join('\n');
+  $('pol').value=txt;e.target.value='';polSig='';compute();
+  if(!$('err').textContent){$('err').textContent='Loaded '+f.name+' for the '+st.boat+'.';dlog('polar','Uploaded '+f.name+' ('+Math.round(f.size/102.4)/10+' KB)')}};
+$('polTpl').onclick=()=>{const p=P||parsePolar(SAMPLE),csv=['TWA\\TWS,'+p.tws.join(',')].concat(p.twa.map((a,i)=>a+','+p.v[i].join(','))).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=st.boat.replace(/\s+/g,'_')+'_polar.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+
+const COURSES={
+  wl:[['Start',0,0],['Windward',0,1300],['Leeward',30,150],['Windward',0,1300],['Finish',-40,-40]],
+  tri:[['Start',0,0],['Windward',0,1300],['Wing',-750,650],['Leeward',30,150],['Windward',0,1300],['Finish',-40,-40]]
+};
+let marks=(st.marks||COURSES.wl).map(m=>({n:m[0]??m.n,x:m[1]??m.x,y:m[2]??m.y}));
+
+// ---------- polars ----------
+let P=null,polSig='';
+function parsePolar(txt){
+  // one parser for .csv and .txt: commas, tabs, spaces or semicolons (semicolon files may use decimal commas)
+  const lines=txt.split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!/^[#!]/.test(l));
+  const cells=l=>{let a=l.includes(';')?l.replace(/,/g,'.').split(';'):l.includes(',')?l.split(','):l.split(/\s+/);
+    a=a.map(s=>s.trim().replace(/^"|"$/g,''));while(a.length&&a[a.length-1]==='')a.pop();return a};
+  const rows=lines.map(cells).filter(r=>r.length>1);
+  if(rows.length<2)throw Error('The polar needs a header row and at least two rows of speeds.');
+  const num=s=>s!==''&&isFinite(+s);
+  if(!num(rows[0][0])){
+    // grid: TWA\TWS header, then one row per wind angle
+    const tws=rows[0].slice(1).map(Number);
+    if(!tws.length||tws.some(isNaN))throw Error('The first row must be TWA\\TWS followed by the wind speeds in knots.');
+    const tab=[];rows.slice(1).forEach((r,k)=>{if(r.length!==tws.length+1||r.some(c=>!num(c)))throw Error(`Row ${k+2} (TWA ${r[0]}) needs ${tws.length} boat speeds, one per wind speed, with no blanks.`);tab.push(r.map(Number))});
+    tab.sort((a,b)=>a[0]-b[0]);const t=tab.filter(r=>r[0]>0);
+    return{tws,twa:t.map(r=>r[0]),v:t.map(r=>r.slice(1))};
+  }
+  // Expedition style: each row is TWS then pairs of TWA and boat speed
+  const R=rows.map((r,k)=>{if(r.some(c=>!num(c))||r.length<5||r.length%2===0)throw Error(`Row ${k+1}: expected the wind speed, then pairs of angle and boat speed.`);
+    const p=[];for(let i=1;i<r.length;i+=2)if(+r[i]>0)p.push([+r[i],+r[i+1]]);p.sort((a,b)=>a[0]-b[0]);return{tws:+r[0],p}}).sort((a,b)=>a.tws-b.tws);
+  const twa=[...new Set(R.flatMap(r=>r.p.map(q=>Math.round(q[0]))))].sort((a,b)=>a-b);
+  const at=(p,a)=>{if(a<=p[0][0])return p[0][1];for(let i=1;i<p.length;i++)if(a<=p[i][0])return p[i-1][1]+(p[i][1]-p[i-1][1])*(a-p[i-1][0])/(p[i][0]-p[i-1][0]);return p[p.length-1][1]};
+  return{tws:R.map(r=>r.tws),twa,v:twa.map(a=>R.map(r=>+at(r.p,a).toFixed(2)))};
+}
+function lerpIdx(arr,x){if(x<=arr[0])return[0,0,0];const n=arr.length-1;if(x>=arr[n])return[n,n,0];let i=0;while(arr[i+1]<x)i++;return[i,i+1,(x-arr[i])/(arr[i+1]-arr[i])]}
+function speed(twa,tws){ // knots
+  twa=Math.abs(twa);if(twa<P.twa[0])return 0;
+  const[a0,a1,fa]=lerpIdx(P.twa,twa),[s0,s1,fs]=lerpIdx(P.tws,tws);
+  const g=(a,s)=>P.v[a][s];
+  let v=(g(a0,s0)*(1-fs)+g(a0,s1)*fs)*(1-fa)+(g(a1,s0)*(1-fs)+g(a1,s1)*fs)*fa;
+  if(tws<P.tws[0])v*=tws/P.tws[0];
+  return v;
+}
+function targets(tws){
+  let up=[0,0,0],dn=[0,0,0];
+  for(let a=P.twa[0];a<=180;a+=0.5){const v=speed(a,tws),vmg=v*Math.cos(a*D);if(vmg>up[2])up=[a,v,vmg];if(-vmg>dn[2])dn=[a,v,-vmg]}
+  return{up,dn};
+}
+
+// ---------- routing (isochrones) ----------
+const DT=5;
+function cond(){const g=i=>+$(i).value||0;return{twd:g('twd'),tws:g('tws'),cd:g('cd'),cs:g('cs'),amp:g('amp'),per:g('per'),tack:g('tack'),gybe:g('gybe'),hfly:g('hfly'),hmax:g('hmax')}}
+function routeLeg(from,to,startSide,w,c){
+  const cx=Math.sin(c.cd*D)*c.cs*KN*DT,cy=Math.cos(c.cd*D)*c.cs*KN*DT;
+  const nodes=[{x:from.x,y:from.y,p:-1,s:startSide,h:null}];
+  let front=[0];
+  for(let step=1;step<2000;step++){
+    const bins=new Map();let best=null;
+    for(const fi of front){const f=nodes[fi];
+      for(let h=0;h<360;h+=3){
+        const rel=((h-w.twd+540)%360)-180,twa=Math.abs(rel),side=rel>=0?1:-1;
+        const v=speed(twa,w.tws)*KN;if(v<=0)continue;
+        let t=DT;if(f.s&&side!==f.s)t-=(twa<90?c.tack:c.gybe);
+        const d=Math.max(0,v*t);
+        const nx=f.x+Math.sin(h*D)*d+cx,ny=f.y+Math.cos(h*D)*d+cy;
+        const rem=Math.hypot(to.x-nx,to.y-ny);
+        if(rem<Math.max(v*DT*0.6,8)&&(!best||rem<best.rem))best={x:nx,y:ny,p:fi,s:side,h,rem};
+        const dx=nx-from.x,dy=ny-from.y,b=Math.round(Math.atan2(dx,dy)/D/1.5),r=dx*dx+dy*dy;
+        const key=b*2+(side>0?1:0),cur=bins.get(key);if(!cur||r>cur.r)bins.set(key,{x:nx,y:ny,p:fi,s:side,h,r});
+      }}
+    if(best){nodes.push(best);return trace(nodes,nodes.length-1,step,to)}
+    // keep only bins that are not hopelessly far from the mark
+    const arr=[...bins.values()];
+    const minRem=Math.min(...arr.map(n=>Math.hypot(to.x-n.x,to.y-n.y)));
+    front=[];for(const n of arr){if(Math.hypot(to.x-n.x,to.y-n.y)<minRem+600){nodes.push(n);front.push(nodes.length-1)}}
+    if(!front.length)return null;
+  }
+  return null;
+}
+function trace(nodes,i,steps,to){
+  const pts=[];while(i>=0){pts.push(nodes[i]);i=nodes[i].p}pts.reverse();
+  pts[pts.length-1]={...pts[pts.length-1],x:to.x,y:to.y};
+  return{pts,time:steps*DT};
+}
+function routeCourse(fromIdx,pos,side,w,c){
+  const legs=[];let p=pos,s=side;
+  for(let i=fromIdx;i<marks.length;i++){
+    const r=routeLeg(p,marks[i],s,w,c);if(!r)return null;
+    r.name=marks[i-1]&&i===fromIdx&&pos!==marks[i-1]?'To '+marks[i].n:marks[i-1].n+' → '+marks[i].n;
+    legs.push(r);p=marks[i];s=r.pts[r.pts.length-1].s;
+  }
+  return legs;
+}
+function legStats(r,w){
+  let dist=0,man=0,tk=0,gy=0,twa=0,n=0;const sog=[];
+  for(let i=1;i<r.pts.length;i++){const a=r.pts[i-1],b=r.pts[i];dist+=Math.hypot(b.x-a.x,b.y-a.y);
+    // SOG per step, leaving out tack, gybe and rounding steps and the last step, which is snapped onto the mark
+    if(a.s===b.s&&i<r.pts.length-1)sog.push(Math.hypot(b.x-a.x,b.y-a.y)/DT/KN);
+    // a side change on the first step of a leg is the mark rounding, not a tack or gybe
+    if(i>1&&a.s&&b.s!==a.s){man++;const t2=a.h!=null?Math.abs(((a.h-w.twd+540)%360)-180):0;t2<90?tk++:gy++}if(b.h!=null){twa+=Math.abs(((b.h-w.twd+540)%360)-180);n++}}
+  return{dist,man,tk,gy,sog,twa:n?twa/n:0,spd:dist/r.time/KN};
+}
+function median(a){if(!a.length)return 0;const b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2
+}
+
+// ---------- drawing ----------
+const cv=$('map'),ctx=cv.getContext('2d');let view=null,plan=null,sim=null;
+function fit(){
+  const pts=[...marks];if(!pts.length)pts.push({x:0,y:0},...buoys.map(b=>fromLL(b.lon,b.lat)));if(plan)plan.forEach(l=>l.pts.forEach(p=>pts.push(p)));if(sim)sim.track.forEach(p=>pts.push(p));
+  let x0=Math.min(...pts.map(p=>p.x)),x1=Math.max(...pts.map(p=>p.x)),y0=Math.min(...pts.map(p=>p.y)),y1=Math.max(...pts.map(p=>p.y));
+  const W=cv.clientWidth,H=cv.clientHeight,pad=40,span=Math.max(x1-x0,y1-y0,300);
+  const k=Math.min((W-2*pad)/span,(H-2*pad)/span);
+  view={k,ox:W/2-(x0+x1)/2*k,oy:H/2+(y0+y1)/2*k};
+}
+// local metres (x east, y north) around a geographic origin
+let mapOkT=0,O=st.origin||{lat:-6.75,lon:39.29},map=null,mapOn=false;
+const toLL=p=>[O.lon+p.x/(6371000*Math.cos(O.lat*D))/D,O.lat+p.y/6371000/D];
+const fromLL=(lon,lat)=>({x:(lon-O.lon)*D*6371000*Math.cos(O.lat*D),y:(lat-O.lat)*D*6371000});
+const sx=p=>mapOn?map.project(toLL(p)).x:view.ox+p.x*view.k,sy=p=>mapOn?map.project(toLL(p)).y:view.oy-p.y*view.k;
+const pxPerM=()=>mapOn?Math.abs(map.project(toLL({x:100,y:0})).x-map.project(toLL({x:0,y:0})).x)/100:view.k;
+const lbl=(t,x,y,col)=>{ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle='rgba(2,20,28,.85)';ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y)};
+function draw(){
+  const W=cv.clientWidth,H=cv.clientHeight,dpr=devicePixelRatio||1;
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  if(!view||(!mapOn&&!sim))fit();
+  const c=cond(),w=sim?sim.w:c;
+  // laylines into each mark: tacking laylines on beats, gybing laylines on runs, both corrected for current
+  if(P){const t=targets(w.tws),cc=cond();ctx.lineWidth=2;ctx.font='600 12px Barlow,sans-serif';
+    // only the current target mark: the mark being sailed to when racing, the first mark when planning
+    const tgtI=sim?sim.leg:1;const seenL=new Set();marks.forEach((m,i)=>{if(i===0||i!==tgtI)return;const prev=marks[i-1],brg=Math.atan2(m.x-prev.x,m.y-prev.y)/D;
+      const off=Math.abs(((brg-w.twd+540)%360)-180);
+      let ang=null,kind='';if(off<=t.up[0])ang=t.up[0],kind='up';else if(off>=t.dn[0])ang=t.dn[0],kind='dn';if(ang==null)return;
+      const key=Math.round(m.x)+','+Math.round(m.y)+kind;if(seenL.has(key))return;seenL.add(key);
+      [1,-1].forEach(sd=>{const H=(w.twd+sd*ang)*D,v=(kind==='up'?t.up[1]:t.dn[1])*KN;
+        const gx=Math.sin(H)*v+Math.sin(cc.cd*D)*cc.cs*KN,gy=Math.cos(H)*v+Math.cos(cc.cd*D)*cc.cs*KN,gl=Math.hypot(gx,gy)||1,L=1600;
+        const e={x:m.x-gx/gl*L,y:m.y-gy/gl*L};
+        ctx.setLineDash([8,6]);ctx.strokeStyle='rgba(255,210,63,.85)';ctx.beginPath();ctx.moveTo(sx(m),sy(m));ctx.lineTo(sx(e),sy(e));ctx.stroke();ctx.setLineDash([]);
+        // label partway along: sd>0 means wind over the port side, i.e. port tack or gybe
+        const q={x:m.x-gx/gl*260,y:m.y-gy/gl*260};lbl((sd>0?'Port':'Stbd')+' layline',sx(q)+6,sy(q),'#ffd23f')})});}
+  // course rhumb lines
+  ctx.strokeStyle='rgba(156,195,211,.25)';ctx.lineWidth=1;ctx.beginPath();marks.forEach((m,i)=>i?ctx.lineTo(sx(m),sy(m)):ctx.moveTo(sx(m),sy(m)));ctx.stroke();
+  // plan
+  if(plan){ctx.lineWidth=3;ctx.strokeStyle='#ff5a1f';ctx.beginPath();plan.forEach((l,li)=>l.pts.forEach((p,i)=>(i||li)?ctx.lineTo(sx(p),sy(p)):ctx.moveTo(sx(p),sy(p))));ctx.stroke();
+    ctx.fillStyle='#fff';plan.forEach(l=>l.pts.forEach((p,i)=>{const a=l.pts[i-1];if(a&&a.s&&p.s!==a.s){ctx.beginPath();ctx.arc(sx(a),sy(a),4,0,7);ctx.fill()}}))}
+  // track
+  if(sim){ctx.strokeStyle='#2fe08a';ctx.lineWidth=2.5;ctx.beginPath();sim.track.forEach((p,i)=>i?ctx.lineTo(sx(p),sy(p)):ctx.moveTo(sx(p),sy(p)));ctx.stroke();
+    const b=sim.pos,h=sim.h*D;ctx.save();ctx.translate(sx(b),sy(b));ctx.rotate(h);ctx.fillStyle='#2fe08a';ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(7,8);ctx.lineTo(-7,8);ctx.closePath();ctx.fill();ctx.restore()}
+  drawBuoys();
+  // marks
+  ctx.font='600 13px Barlow,sans-serif';
+  const seen=new Set();marks.forEach((m,i)=>{const key=m.x+','+m.y;if(seen.has(key))return;seen.add(key);
+    ctx.fillStyle=i===0||i===marks.length-1?'#f4fbff':'#ffd23f';ctx.beginPath();ctx.arc(sx(m),sy(m),8,0,7);ctx.fill();
+    lbl(m.n,sx(m)+12,sy(m)+4,'#f4fbff')});
+  // wind arrow
+  const ax=W-46,ay=46,wd=w.twd*D;ctx.save();ctx.translate(ax,ay);ctx.rotate(wd);ctx.strokeStyle='#f4fbff';ctx.lineWidth=3;
+  const arrow=()=>{ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(0,22);ctx.moveTo(-8,12);ctx.lineTo(0,22);ctx.lineTo(8,12);ctx.stroke()};ctx.lineCap='round';ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=7;arrow();ctx.strokeStyle='#f4fbff';ctx.lineWidth=3;arrow();ctx.restore();
+  ctx.textAlign='center';lbl(Math.round((w.twd+360)%360)+'° '+w.tws.toFixed(1)+' kn',ax,ay+40,'#f4fbff');ctx.textAlign='start';
+  // scale
+  const m100=100*pxPerM();ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(16,H-18);ctx.lineTo(16+m100,H-18);ctx.stroke();ctx.strokeStyle='#f4fbff';ctx.lineWidth=2;ctx.stroke();lbl('100 m',16,H-26,'#f4fbff');
+}
+
+// ---------- compute & render ----------
+const fmt=s=>{s=Math.round(s);const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0')};
+function compute(){
+  ids.forEach(i=>st[i]=$(i).value);st.pols[st.boat]=$('pol').value;st.marks=marks.map(m=>[m.n,Math.round(m.x),Math.round(m.y)]);st.origin=O;save();
+  try{P=parsePolar($('pol').value);$('err').textContent='';const sig=st.boat+P.twa.length+'x'+P.tws.length+P.v.flat().join();if(sig!==polSig){polSig=sig;dlog('polar',`Polar OK for ${st.boat}: ${P.twa.length} angles × ${P.tws.length} wind speeds (${P.tws[0]}–${P.tws[P.tws.length-1]} kn)`)}}
+  catch(e){$('err').textContent=e.message;if(polSig!=='bad:'+e.message){polSig='bad:'+e.message;dlog('polar','Polar error: '+e.message,'bad')}return}
+  const c=cond(),t=targets(c.tws);
+  $('targets').innerHTML=`<div><div class="lab">Upwind target</div><div class="num">${t.up[0].toFixed(0)}° · ${t.up[1].toFixed(1)} kn</div><div class="lab">VMG ${t.up[2].toFixed(1)} kn</div></div><div><div class="lab">Downwind target</div><div class="num">${t.dn[0].toFixed(0)}° · ${t.dn[1].toFixed(1)} kn</div><div class="lab">VMG ${t.dn[2].toFixed(1)} kn</div></div>`;
+  if(marks.length<2){plan=null;draw();return}
+  plan=routeCourse(1,marks[0],0,c,c);
+  if(!plan){$('err').textContent='No route found. Check the polars cover the wind speed and angles.';draw();return}
+  let T=0,Dd=0,TK=0,GY=0;const ALL=[];
+  $('legRows').innerHTML=plan.map(l=>{const s=legStats(l,c);T+=l.time;Dd+=s.dist;TK+=s.tk;GY+=s.gy;ALL.push(...s.sog);
+    return`<tr><td>${l.name}</td><td>${fmt(l.time)}</td><td>${Math.round(s.dist)} m</td><td>${s.tk} / ${s.gy}</td><td>${s.twa.toFixed(0)}°</td><td>${median(s.sog).toFixed(1)} kn</td><td>${s.sog.length?Math.min(...s.sog).toFixed(1)+' / '+Math.max(...s.sog).toFixed(1):'–'}</td></tr>`}).join('');
+  $('sTime').textContent=fmt(T);$('sDist').textContent=(Dd/1000).toFixed(2)+' km';$('sMan').textContent=TK+' / '+GY;$('sAvg').textContent=median(ALL).toFixed(1)+' kn';$('sAvgL').textContent=ALL.length?`min ${Math.min(...ALL).toFixed(1)} / max ${Math.max(...ALL).toFixed(1)} kn`:'min / max';
+  draw();renderLog();
+}
+let tmr;const later=()=>{clearTimeout(tmr);tmr=setTimeout(compute,250)};
+ids.forEach(i=>$(i).addEventListener('input',later));$('pol').addEventListener('input',later);
+$('wl').onclick=()=>{stopSim();marks=COURSES.wl.map(m=>({n:m[0],x:m[1],y:m[2]}));compute()};
+$('tri').onclick=()=>{stopSim();marks=COURSES.tri.map(m=>({n:m[0],x:m[1],y:m[2]}));compute()};
+
+// ---------- drag marks ----------
+let drag=null;
+const mw=$('mw');
+mw.addEventListener('pointerdown',e=>{if(sim||building)return;const r=mw.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+  const hit=marks.filter(m=>Math.hypot(sx(m)-px,sy(m)-py)<22);
+  if(hit.length){const h=hit[0];drag=marks.filter(m=>m.x===h.x&&m.y===h.y);e.stopPropagation();e.preventDefault();if(mapOn)map.dragPan.disable();mw.setPointerCapture(e.pointerId)}},true);
+mw.addEventListener('pointermove',e=>{if(!drag)return;const r=mw.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+  let q;if(mapOn){const ll=map.unproject([px,py]);q=fromLL(ll.lng,ll.lat)}else q={x:(px-view.ox)/view.k,y:(view.oy-py)/view.k};
+  drag.forEach(m=>{m.x=q.x;m.y=q.y});plan=null;draw()},true);
+const endDrag=()=>{if(drag){drag=null;if(mapOn)map.dragPan.enable();compute()}};
+mw.addEventListener('pointerup',endDrag,true);mw.addEventListener('pointercancel',endDrag,true);
+
+// ---------- race simulation with re-routing ----------
+function stopSim(){if(sim){if(sim.live)phoneOff();cancelAnimationFrame(sim.raf);clearInterval(sim.iv);if(sim.live)dlog('race','Live race stopped at '+fmt(sim.t),'info');sim=null;$('live').textContent='Race stopped. Route shown is for steady wind.'}}
+$('stop').onclick=()=>{if(sim)saveSession(sim.log);stopSim();compute()};
+$('run').onclick=()=>{if(marks.length<2||building)return;
+  if(!P)return;if($('src').value==='live'){startLive();return}stopSim();const c=cond();fit();
+  $('sTack').textContent='--';$('sTackL').textContent='Heading change through each tack, settled 15 s after';
+  sim={log:newSession(c),t:0,leg:1,pos:{x:marks[0].x,y:marks[0].y},s:0,h:0,track:[{x:marks[0].x,y:marks[0].y}],step:0,reroutes:0,w:{...c},phase:Math.random()*6};
+  plan=routeCourse(1,sim.pos,0,c,c);sim.step=1;loop();
+};
+function windAt(t,c){const sh=c.amp*Math.sin(2*Math.PI*t/(c.per*60)+sim.phase)+c.amp*0.35*Math.sin(2*Math.PI*t/(c.per*60*0.37));
+  return{twd:(c.twd+sh+360)%360,tws:Math.max(2,c.tws*(1+0.12*Math.sin(2*Math.PI*t/(c.per*60*0.6))))}}
+function nextHeading(){
+  const l=plan&&plan[0];if(!l)return null;
+  while(sim.step<l.pts.length&&l.pts[sim.step].h==null)sim.step++;
+  return sim.step<l.pts.length?l.pts[sim.step]:null;
+}
+function loop(){
+  const c=cond();sim.w=windAt(sim.t,c);
+  // re-route every 30 s, or at once when the wind has shifted 4° or more since the last route
+  sim.rw=sim.rw??sim.w.twd;
+  if(sim.t>0&&(sim.t%30===0||Math.abs(((sim.w.twd-sim.rw+540)%360)-180)>=4)){plan=routeCourse(sim.leg,sim.pos,sim.s,sim.w,c);sim.step=1;sim.reroutes++;sim.rw=sim.w.twd}
+  const target=nextHeading();
+  if(!plan||!target){finish('No route from here.');return}
+  // steer like a sailor: keep the planned tack, but never pinch below the polar's target upwind angle
+  let h=target.h,rel=((h-sim.w.twd+540)%360)-180;const side=rel>=0?1:-1,tg0=targets(sim.w.tws);sim.planTwa=Math.max(Math.abs(rel),tg0.up[0]);
+  if(Math.abs(rel)<tg0.up[0]){h=(sim.w.twd+side*tg0.up[0]+360)%360;rel=side*tg0.up[0]}
+  // helm wander, so the steer cue has something to correct
+  sim.helm=Math.max(-6,Math.min(6,(sim.helm||0)*0.8+(Math.random()-.5)*4));
+  h=(h+side*sim.helm+360)%360;rel=((h-sim.w.twd+540)%360)-180;
+  if(Math.abs(rel)<P.twa[0]){h=(sim.w.twd+side*P.twa[0]+360)%360;rel=side*P.twa[0]}
+  const twa=Math.abs(rel);
+  let t=DT;if(sim.s&&side!==sim.s)t-=(twa<90?c.tack:c.gybe);
+  // crew performance drifts around the polar, so actual vs polar speed is visible
+  sim.perf=Math.min(1.04,Math.max(0.82,(sim.perf||0.95)+(Math.random()-.5)*0.03));
+  const vp=speed(twa,sim.w.tws)*KN,v=vp*sim.perf,d=Math.max(0,v*t);
+  analyse(c,h,v,vp,twa,side,null);
+  sim.pos={x:sim.pos.x+Math.sin(h*D)*d+Math.sin(c.cd*D)*c.cs*KN*DT,y:sim.pos.y+Math.cos(h*D)*d+Math.cos(c.cd*D)*c.cs*KN*DT};
+  // learned polar: SOG over this step, averaged with the previous step (about 10 s)
+  {const L=sim.track[sim.track.length-1],sog=Math.hypot(sim.pos.x-L.x,sim.pos.y-L.y)/DT/KN,avg=sim.lastSog!=null?(sog+sim.lastSog)/2:null;sim.lastSog=sog;
+   if(avg!=null&&t===DT&&twa>=35&&twa<=175){const a=Math.min(170,Math.max(40,Math.round(twa/10)*10)),w=nearest(sim.w.tws),k=a+'|'+w;
+     if(!(sim.log.cells[k]>=avg)){sim.log.cells[k]=+avg.toFixed(2)}}}
+  if(sim.t%30===0)renderLog();
+  sim.h=h;sim.s=side;sim.t+=DT;sim.step++;sim.track.push(sim.pos);
+  const m=marks[sim.leg];
+  if(Math.hypot(m.x-sim.pos.x,m.y-sim.pos.y)<Math.max(v*DT,10)||sim.step>=plan[0].pts.length){
+    sim.pos={x:m.x,y:m.y};sim.leg++;if(sim.leg>=marks.length){finish();return}
+    plan=routeCourse(sim.leg,sim.pos,sim.s,sim.w,c);sim.step=1;
+  }
+  status(h,v,twa);
+  draw();raceUpdate();sim.raf=requestAnimationFrame(()=>setTimeout(loop,40));
+}
+// shared race metrics: v is speed through the water (m/s), vp the polar speed (m/s); heelIn null = simulated, NaN = no sensor
+function analyse(c,h,v,vp,twa,side,heelIn){
+  // lift / knock against the mean wind of the last shift period
+  sim.wh=(sim.wh||[]).concat([[sim.t,sim.w.twd]]).filter(a=>sim.t-a[0]<=c.per*60);
+  const mx=sim.wh.reduce((a,b)=>a+Math.sin(b[1]*D),0),my=sim.wh.reduce((a,b)=>a+Math.cos(b[1]*D),0);
+  const mean=(Math.atan2(mx,my)/D+360)%360,delta=((sim.w.twd-mean+540)%360)-180,lift=-side*delta;
+  const up=twa<90,lk=Math.abs(lift)<2?'On mean wind':(lift>0?'Lft ':'Knck ')+Math.abs(lift).toFixed(0)+'°';
+  const call=up&&lift<-4?' · tack on the knock':(!up&&lift>4?' · gybe on the lift':'');
+  const pct=vp>0?v/vp*100:0;
+  sim.pcts=(sim.pcts||[]).concat(pct);$('sPol').textContent=pct.toFixed(0)+'%';$('sPol').style.color=Math.round(pct)>=97?'var(--go)':Math.round(pct)<90?'var(--bad)':'';
+  $('sPolL').textContent=`${(v/KN).toFixed(1)} vs ${(vp/KN).toFixed(1)} kn`;
+  $('sShift').textContent=lk.split(' ')[0]==='On'?'Mean':lk;$('sShift').style.color=lift>2?'var(--go)':lift<-2?'var(--acc)':'';
+  $('sShiftL').textContent=`mean ${Math.round(mean)}°, now ${Math.round(sim.w.twd)}°${call}`;
+  // VMG vs polar target
+  const tg=targets(sim.w.tws),tv=up?tg.up:tg.dn,vmg=Math.abs(v*Math.cos(twa*D))/KN,vp2=tv[2]?vmg/tv[2]*100:0;sim.vmgs=(sim.vmgs||[]).concat(vp2);
+  $('sVmg').textContent=vp2.toFixed(0)+'% ['+vmg.toFixed(1)+' vs '+tv[2].toFixed(1)+' kn]';$('sVmg').style.color=Math.round(vp2)>=97?'var(--go)':Math.round(vp2)<90?'var(--bad)':'';
+  $('sVmgL').textContent=`TWA ${twa.toFixed(0)}° vs target ${tv[0].toFixed(0)}°`;
+  // steer cue: positive diff means bear away (down), negative means head up
+  // on beats and runs steer to the polar VMG angle; on reaches steer to the angle the route asks for
+  const vmgLeg=Math.abs(sim.planTwa-tv[0])<8,tA=vmgLeg?tv[0]:sim.planTwa,sd=tA-twa,se=$('sSteer');
+  if(Math.abs(sd)<2){se.textContent='On target';se.style.color='var(--go)'}
+  else{se.textContent=(sd>0?'▼ Down ':'▲ Up ')+Math.abs(sd).toFixed(0)+'°';se.style.color='var(--warn)'}
+  $('sSteerL').textContent=`TWA ${twa.toFixed(0)}°, target ${tA.toFixed(0)}° `+(vmgLeg?(up?'upwind VMG':'downwind VMG'):'from route');
+  // manoeuvre loss: progress up or down wind over 20 s after a tack or gybe, against target VMG, current removed
+  // tacking angle: heading before the tack vs heading once settled 15 s after
+  if(sim.prevSide&&side!==sim.prevSide&&up&&sim.prevH!=null)sim.tk={h0:sim.prevH,t0:sim.t};
+  // drop it if the boat has borne away or rounded a mark since, or the angle is not a real tack
+  if(sim.tk&&side!==sim.prevSide&&sim.t-sim.tk.t0>0)sim.tk=null;
+  if(sim.tk&&sim.t-sim.tk.t0>=15){let ang=adiff(h,sim.tk.h0);sim.tk=null;if(!up||ang<50||ang>140)ang=null;
+    if(ang!=null){sim.tacks=(sim.tacks||[]).concat(ang);
+    {const md=median(sim.tacks),rc=a=>a>90?' style="color:var(--bad)"':'';
+     // tack angles wider than 90° show in red
+     $('sTack').innerHTML=`<span${rc(ang)}>${ang.toFixed(0)}°</span><small class="br2"${rc(md)}>median ${md.toFixed(0)}°</small>`}$('sTackL').textContent=`${sim.tacks.length} tack${sim.tacks.length>1?'s':''} this race`}}
+  if(sim.prevSide&&side!==sim.prevSide)sim.man={t0:sim.t,p0:{...sim.pos},up,tv:tv[2]*KN,kind:up?'Tack':'Gybe'};
+  if(sim.man&&sim.t-sim.man.t0>=20){const M=sim.man,el=sim.t-M.t0,ux=Math.sin(sim.w.twd*D)*(M.up?1:-1),uy=Math.cos(sim.w.twd*D)*(M.up?1:-1);
+    const cx=Math.sin(c.cd*D)*c.cs*KN*el,cy=Math.cos(c.cd*D)*c.cs*KN*el;
+    const prog=(sim.pos.x-M.p0.x-cx)*ux+(sim.pos.y-M.p0.y-cy)*uy,loss=M.tv*el-prog;
+    $('sLoss').textContent=Math.max(0,loss).toFixed(0)+' m';$('sLossL').textContent=`${M.kind} at ${fmt(M.t0)}, ${(Math.max(0,loss)/M.tv).toFixed(1)} s of target VMG`;sim.man=null}
+  // wind trend: TWS now vs mean of last minute
+  sim.gh=(sim.gh||[]).concat([[sim.t,sim.w.tws]]).filter(a=>sim.t-a[0]<=60);
+  const gm=sim.gh.reduce((a,b)=>a+b[1],0)/sim.gh.length,gd=sim.w.tws-gm;
+  $('sGust').textContent=(gd>=0?'+':'−')+Math.abs(gd).toFixed(1)+' kn';$('sGust').style.color=gd<=-0.3?'var(--bad)':'';$('sGustL').textContent=Math.abs(gd)<0.3?'Steady':(gd>0?'Building, '+sim.w.tws.toFixed(1)+' kn now':'Easing, '+sim.w.tws.toFixed(1)+' kn now');
+  // heel: simulated stand-in for the Calypso roll angle, highest on a reach in breeze, spikes in gusts
+  let heel=heelIn;if(heel==null){sim.hn=(sim.hn||0)*0.7+(Math.random()-.5)*3;
+    heel=Math.max(0,1+15*Math.min(1.5,sim.w.tws/14)**1.4*Math.sin(Math.min(twa,150)*D)**1.5*(1+gd/4)+sim.hn)}
+  const hs=$('sHeel');if(isNaN(heel)){hs.textContent='--';hs.style.color='';$('sHeelL').textContent='Tap Set level now on Instruments (phone sensors)';}else{hs.textContent=heel.toFixed(0)+'°';
+  hs.style.color=heel>c.hmax?'var(--acc)':heel>=c.hfly?'var(--go)':'';
+  $('sHeelL').textContent=heel>c.hmax?(up?'Too much heel: ease traveller or feather up':'Too much heel: ease main or bear away'):heel>=c.hfly?'Flying a hull':'Both hulls in: crew in or power up';}
+  sim.prevSide=side;sim.prevH=h;
+}
+function status(h,v,twa){
+  // next manoeuvre from plan
+  let nm='',l=plan&&plan[0];sim.nextTxt='Hold';if(l){for(let i=sim.step;i<l.pts.length;i++){if(l.pts[i].s!==sim.s){nm=` · next ${twa<90?'tack':'gybe'} in <b>${fmt((i-sim.step+1)*DT)}</b>`;// name the tack you will be on after it: wind over the port side is port tack
+      sim.nextTxt=(twa<90?'Tack ':'Gybe ')+fmt((i-sim.step+1)*DT)+'\u0001 to '+(l.pts[i].s>0?'port':'starboard');break}}}
+  // where the mark sits relative to the bow
+  {const mk=marks[sim.leg];if(mk){const brg=Math.atan2(mk.x-sim.pos.x,mk.y-sim.pos.y)/D,rb=((brg-h+540)%360)-180;
+    sim.markTxt=`${mk.n} ${Math.round(Math.hypot(mk.x-sim.pos.x,mk.y-sim.pos.y))} m · ${Math.abs(rb)<3?'dead ahead':Math.round(Math.abs(rb))+'° to '+(rb>0?'starboard':'port')}`}}
+  sim.spd=sim.live?sim.sog/KN:v/KN;sim.twa=twa;sim.spds=(sim.spds||[]).concat(sim.spd);
+  // apparent wind = air velocity minus boat velocity (live races use the Calypso's measured values instead)
+  if(!sim.live){const ax=-Math.sin(sim.w.twd*D)*sim.w.tws-Math.sin(h*D)*v/KN,ay=-Math.cos(sim.w.twd*D)*sim.w.tws-Math.cos(h*D)*v/KN;sim.aws=Math.hypot(ax,ay);sim.awa=adiff((Math.atan2(-ax,-ay)/D+360)%360,h)}
+  $('live').innerHTML=`Race time <b>${fmt(sim.t)}</b> · wind ${Math.round(sim.w.twd)%360}° ${sim.w.tws.toFixed(1)} kn · TWA ${twa.toFixed(0)}° · ${(v/KN).toFixed(1)} kn · leg to ${marks[sim.leg].n}${nm} · re-routed ${sim.reroutes}×${sim.live?' · '+(sim.calN?`wind ${Math.round(sim.kb*100)}% Calypso`:'wind from forecast'):''}`;
+}
+function finish(msg){if(typeof phoneOff==='function')phoneOff();const t=sim.t,n=sim.reroutes;saveSession(sim.log);cancelAnimationFrame(sim.raf);clearInterval(sim.iv);dlog('race',(sim.live?'Live':'Practice')+' race finished in '+fmt(t),'info');
+  $('live').innerHTML=msg||`Finished in <b>${fmt(t)}</b> with shifting wind, re-routed ${n} times. Steady-wind estimate is ${$('sTime').textContent}.`;
+  const tr=sim.track;sim={...sim,raf:0};draw();sim=null;plan=plan;}
+
+// ---------- learned polar log ----------
+const LTWA=[40,50,60,70,80,90,100,110,120,130,140,150,160,170],LTWS=[6,8,10,12,14,16,18,20,25];
+const nearest=v=>LTWS.reduce((a,b)=>Math.abs(b-v)<Math.abs(a-v)?b:a);
+let LOG=[];try{LOG=JSON.parse(localStorage.getItem('catlog')||'[]')}catch(e){}
+const esc=v=>String(v).replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(0)+';');
+function newSession(c){const d=new Date();return{id:Date.now(),date:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),
+  boat:st.boat,src:'Simulated',cur:c.cs,wav:+$('wav').value||0,note:$('bnote').value||'',cells:{}}}
+function saveSession(s){if(!s||!Object.keys(s.cells).length)return;if(!LOG.some(x=>x.id===s.id))LOG.push(s);try{localStorage.setItem('catlog',JSON.stringify(LOG))}catch(e){}renderLog()}
+const flagged=s=>s.cur>=1||s.wav>=1;
+const sessions=()=>LOG.concat(sim&&sim.log&&!LOG.includes(sim.log)?[sim.log]:[]);
+function best(){const ex=$('excl').checked,b={};
+  sessions().filter(s=>s.boat===st.boat&&!(ex&&flagged(s))).forEach(s=>{for(const k in s.cells)if(!(b[k]>=s.cells[k]))b[k]=s.cells[k]});return b}
+function renderLog(){
+  const b=best();
+  $('lp').innerHTML='<thead><tr><th>TWA \\ TWS</th>'+LTWS.map(w=>`<th>${w} kn</th>`).join('')+'</tr></thead><tbody>'+
+    LTWA.map(a=>'<tr><th>'+a+'°</th>'+LTWS.map(w=>{const v=b[a+'|'+w];if(v==null)return'<td class="e">·</td>';
+      const pv=P?speed(a,w):0,r=pv?v/pv:1;return`<td class="${r>=1?'g':r<0.9?'b':''}">${v.toFixed(1)}</td>`}).join('')+'</tr>').join('')+'</tbody>';
+  const all={};sessions().filter(s=>s.boat===st.boat).forEach(s=>{for(const k in s.cells)if(!(all[k]>=s.cells[k]))all[k]=s.cells[k]});
+  $('sess').innerHTML=sessions().filter(s=>s.boat===st.boat).slice().reverse().map(s=>{const ks=Object.keys(s.cells),pi=ks.length?ks.reduce((a,k)=>a+s.cells[k]/all[k],0)/ks.length*100:0;
+    return`<tr><td>${esc(s.date)}</td><td>${esc(s.boat)}</td><td>${esc(s.src)}</td><td>${flagged(s)&&s.cur>=1?'<b style="color:var(--warn)">'+esc(s.cur)+' kn</b>':esc(s.cur)+' kn'}</td><td>${flagged(s)&&s.wav>=1?'<b style="color:var(--warn)">'+esc(s.wav)+' m</b>':esc(s.wav)+' m'}</td><td>${esc(s.note)}</td><td>${ks.length}</td><td>${pi.toFixed(1)}%</td></tr>`}).join('')||'<tr><td colspan="8">No sessions yet. Run a race to start the log.</td></tr>';
+}
+function learnedText(){const b=best();
+  return'TWA\\TWS\t'+LTWS.join('\t')+'\n'+LTWA.filter(a=>LTWS.some(w=>b[a+'|'+w]!=null)).map(a=>a+'\t'+LTWS.map(w=>(b[a+'|'+w]??(P?speed(a,w):0)).toFixed(1)).join('\t')).join('\n')}
+$('excl').onchange=renderLog;
+$('usePol').onclick=()=>{const t=learnedText();if(t.split('\n').length<3){$('err').textContent='Not enough learned data yet.';return}$('pol').value=t;compute();$('err').textContent='Learned polar loaded. Gaps were filled from the previous polar.'};
+$('copyPol').onclick=async()=>{try{await navigator.clipboard.writeText(learnedText());$('copyPol').textContent='Copied'}catch(e){$('copyPol').textContent='Copy blocked'}setTimeout(()=>$('copyPol').textContent='Copy table',1500)};
+$('clrLog').onclick=()=>{if($('clrLog').dataset.sure){LOG=LOG.filter(s=>s.boat!==st.boat);try{localStorage.setItem('catlog',JSON.stringify(LOG))}catch(e){}renderLog();$('clrLog').textContent='Clear log';delete $('clrLog').dataset.sure}
+  else{$('clrLog').dataset.sure=1;$('clrLog').textContent='Tap again to clear '+st.boat;setTimeout(()=>{delete $('clrLog').dataset.sure;$('clrLog').textContent='Clear log'},3000)}};
+
+// ---------- base map: MapLibre with OpenStreetMap / satellite and the OpenSeaMap seamark layer ----------
+const msg=t=>$('mapmsg').textContent=t;
+function mapStyle(base){
+  const src={seamark:{type:'raster',tiles:['https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png'],tileSize:256,maxzoom:18,attribution:'Seamarks © OpenSeaMap'}};
+  if(base==='sat')src.base={type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagery © Esri'};
+  else src.base={type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19,attribution:'© OpenStreetMap contributors'};
+  return{version:8,sources:src,layers:[{id:'bg',type:'background',paint:{'background-color':'#06303f'}},{id:'base',type:'raster',source:'base'},{id:'seamark',type:'raster',source:'seamark'}]};
+}
+function centre(){
+  if(!mapOn){fit();draw();return}
+  const ll=marks.map(toLL),lo=ll.map(a=>a[0]),la=ll.map(a=>a[1]);
+  map.fitBounds([[Math.min(...lo),Math.min(...la)],[Math.max(...lo),Math.max(...la)]],{padding:50,duration:0,maxZoom:17});
+}
+function mapOff(why){mapOn=false;$('gl').classList.add('off');$('mw').style.background='#06303f';if(why)msg(why);view=null;fit();draw()}
+function setBase(){
+  const base=$('base').value;st.base=base;save();
+  if(base==='off'){mapOff('Plain chart, no map.');return}
+  if(!window.maplibregl){mapOff('The map library could not load, so the plain chart is shown.');return}
+  $('gl').classList.remove('off');
+  let ok=false;
+  if(!map){
+    try{map=new maplibregl.Map({container:'gl',style:mapStyle(base),center:toLL({x:0,y:600}),zoom:14,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false});}
+    catch(e){mapOff('This device cannot draw the map, so the plain chart is shown.');return}
+    map.touchZoomRotate.disableRotation();
+    map.on('move',draw);
+    map.on('load',()=>{mapOn=true;centre();draw()});
+    let nT=0,lastL=0;
+    map.on('data',e=>{if(e.dataType==='source'&&e.tile&&e.tile.state==='loaded'){mapOkT=Date.now();nT++;if(Date.now()-lastL>30000){lastL=Date.now();dlog('map',`${nT} tiles loaded (${$('base').selectedOptions[0].text})`);nT=0}}});
+    map.on('error',e=>{if(Date.now()-(map._errT||0)>30000){map._errT=Date.now();dlog('map','Tiles failed: '+((e.error&&e.error.message)||'no connection'),'bad')}});
+  }else map.setStyle(mapStyle(base));
+  const t0=Date.now();
+  msg('Loading map tiles…');
+  setTimeout(()=>{ok=mapOkT>t0;if(ok){msg('Pan and zoom the map. Drag marks to move them.')}else if($('base').value===base){mapOff('Map tiles cannot load here. Claude\'s viewer blocks outside images, so the plain chart is shown. The map works once the app is hosted or installed.')}},7000);
+}
+$('base').value=st.base||'chart';$('base').onchange=setBase;
+$('centre').onclick=centre;
+
+// ---------- OpenSeaMap buoys: seamark nodes from OpenStreetMap via the Overpass API ----------
+let buoys=st.buoys||[],building=false;
+const BCOL={red:'#e8433a',green:'#22b35e',yellow:'#ffd23f',black:'#111',white:'#fff',orange:'#ff8c1a'};
+async function loadBuoys(){
+  const c=mapOn?map.getCenter():{lng:toLL({x:0,y:600})[0],lat:toLL({x:0,y:600})[1]};
+  const q=`[out:json][timeout:25];node["seamark:type"~"buoy|beacon"](around:6000,${c.lat.toFixed(5)},${c.lng.toFixed(5)});out body;`;
+  msg('Loading buoys within 6 km…');
+  try{const r=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));if(!r.ok)throw Error(r.status);
+    const j=await r.json();
+    buoys=j.elements.filter(e=>e.type==='node').map(e=>{const t=e.tags||{},ty=t['seamark:type']||'';
+      return{id:e.id,lat:e.lat,lon:e.lon,n:String(t['seamark:name']||t.name||t.ref||ty.replace(/_/g,' ')).slice(0,24),
+        col:String(t['seamark:'+ty+':colour']||'').split(';')[0]}});
+    st.buoys=buoys;save();draw();
+    dlog('buoys',`${buoys.length} buoys and beacons within 6 km`);
+    msg(buoys.length?`Loaded ${buoys.length} buoys and beacons. Tap Build course, then tap them in rounding order.`:'No buoys or beacons are mapped within 6 km of the map centre.');
+  }catch(e){dlog('buoys','Could not load: '+e.message,'bad');msg('Buoys cannot load here. Claude\'s viewer blocks outside data, so this works once the app is hosted or installed.')}
+}
+function drawBuoys(){
+  ctx.font='600 12px Barlow,sans-serif';
+  buoys.forEach(b=>{const p=fromLL(b.lon,b.lat),x=sx(p),y=sy(p);
+    ctx.fillStyle=BCOL[b.col]||'#c9d6dc';ctx.strokeStyle='rgba(2,20,28,.9)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(x,y-7);ctx.lineTo(x+6,y);ctx.lineTo(x,y+7);ctx.lineTo(x-6,y);ctx.closePath();ctx.fill();ctx.stroke();
+    if(building)lbl(b.n,x+9,y+4,'#f4fbff')});
+}
+$('buoys').onclick=loadBuoys;
+$('build').onclick=()=>{
+  if(building){building=false;$('build').classList.remove('on');$('build').textContent='Build course from buoys';
+    if(marks.length>=2){marks[0].n=marks[0].n||'Start';compute();msg('Course set with '+marks.length+' marks.');fetchMeteo()}else msg('A course needs at least two marks.');draw();return}
+  if(!buoys.length){msg('Load nearby buoys first.');return}
+  stopSim();building=true;marks=[];plan=null;$('build').classList.add('on');$('build').textContent='Done';
+  msg('Tap buoys in rounding order, start first and finish last. Tap Done when finished.');draw();
+};
+$('mw').addEventListener('click',e=>{if(!building)return;const r=$('mw').getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+  let best=null,bd=24;buoys.forEach(b=>{const p=fromLL(b.lon,b.lat),d=Math.hypot(sx(p)-px,sy(p)-py);if(d<bd){bd=d;best={...p,n:b.n}}});
+  if(best){marks.push({n:best.n,x:best.x,y:best.y});msg(marks.length+' marks: '+marks.map(m=>m.n).join(' → '));draw()}},true);
+
+// ---------- Open-Meteo: three wind models side by side, plus marine current and waves at the course centre ----------
+// weights: ECMWF has the best verification record, so its two models carry half the blend
+const MODELS=[['ecmwf_ifs025','ECMWF IFS 0.25°',0.3],['ecmwf_aifs025_single','ECMWF AIFS (AI)',0.2],['gfs_seamless','NCEP GFS',0.25],['icon_seamless','DWD ICON',0.25]];
+const cmean=(a,w)=>{w=w||a.map(()=>1);const x=a.reduce((s,d,i)=>s+w[i]*Math.sin(d*D),0),y=a.reduce((s,d,i)=>s+w[i]*Math.cos(d*D),0);return(Math.atan2(x,y)/D+360)%360};
+const adiff=(a,b)=>Math.abs(((a-b+540)%360)-180);
+const getJ=u=>fetch(u).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+async function fetchMeteo(){
+  const pts=marks.length?marks:[{x:0,y:0}],cx=pts.reduce((a,p)=>a+p.x,0)/pts.length,cy=pts.reduce((a,p)=>a+p.y,0)/pts.length,[lon,lat]=toLL({x:cx,y:cy});
+  const ll=`latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`;
+  $('omsg').textContent='Fetching '+MODELS.map(m=>m[1]).join(', ')+' and marine data from Open-Meteo…';
+  const wind=await Promise.all(MODELS.map(([id,name,wt])=>getJ(`https://api.open-meteo.com/v1/forecast?${ll}&models=${id}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&forecast_hours=4&timezone=auto`)
+    .then(j=>({id,name,wt,c:j.current||{},h:j.hourly||{}})).catch(()=>({id,name,wt,fail:true}))));
+  const marine=await getJ(`https://marine-api.open-meteo.com/v1/marine?${ll}&current=ocean_current_velocity,ocean_current_direction,wave_height&cell_selection=sea&timezone=auto`).catch(()=>null);
+  const ok=wind.filter(w=>!w.fail&&w.c.wind_speed_10m!=null&&w.c.wind_direction_10m!=null);
+  if(!ok.length&&!marine){$('omsg').textContent='Open-Meteo cannot be reached. Check the phone has data; inside Claude\'s viewer outside data is blocked.';$('models').innerHTML='';dlog('meteo','No answer from any model or the marine service','bad');return}
+  dlog('meteo',`${ok.length} of ${MODELS.length} wind models (${ok.map(w=>w.name).join(', ')})${marine?', current and waves':', marine data missing'}`,ok.length===MODELS.length&&marine?'ok':'old');
+  const set=(id,v,d)=>{if(v!=null&&!isNaN(v))$(id).value=(+v).toFixed(d)};
+  let verdict='';
+  if(ok.length){
+    const dirs=ok.map(w=>+w.c.wind_direction_10m),spds=ok.map(w=>+w.c.wind_speed_10m),tw=ok.reduce((a,w)=>a+w.wt,0),wts=ok.map(w=>w.wt/tw);
+    const md=cmean(dirs,wts),ms=spds.reduce((a,b,i)=>a+b*wts[i],0);
+    const dsp=Math.max(...dirs.map(d=>adiff(d,md)))*2,ssp=Math.max(...spds)-Math.min(...spds);
+    set('twd',md,0);set('tws',ms,1);
+    // seed the expected shift size from how far the models disagree
+    $('amp').value=Math.round(Math.min(25,Math.max(5,dsp/2)));
+    verdict=ok.length<2?'Only one model answered, so agreement cannot be judged.':
+      dsp<=10&&ssp<=3?`Models agree (within ${dsp.toFixed(0)}° and ${ssp.toFixed(1)} kn): trust the forecast.`:
+      dsp<=20&&ssp<=5?`Some disagreement (${dsp.toFixed(0)}° and ${ssp.toFixed(1)} kn apart): expect moderate shifts.`:
+      `Models disagree (${dsp.toFixed(0)}° and ${ssp.toFixed(1)} kn apart): expect shifty racing and lean on the Calypso.`;
+  }
+  const hr=w=>[1,2,3].map(i=>w.h.time&&w.h.time[i]!=null?`${Math.round(w.h.wind_direction_10m[i])}° ${(+w.h.wind_speed_10m[i]).toFixed(0)}`:'–');
+  const times=(ok[0]?.h.time||[]).slice(1,4).map(t=>String(t).slice(11,16));
+  $('models').innerHTML=`<table><thead><tr><th>Model</th><th>Weight</th><th>Now</th><th>Gust</th>${times.map(t=>`<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>`+
+    wind.map(w=>w.fail||w.c.wind_speed_10m==null?`<tr><td>${esc(w.name)}</td><td>–</td><td colspan="${2+times.length}">No data</td></tr>`:
+      `<tr><td>${esc(w.name)}</td><td>${Math.round(w.wt/ok.reduce((a,q)=>a+q.wt,0)*100)}%</td><td>${Math.round(w.c.wind_direction_10m)}° ${(+w.c.wind_speed_10m).toFixed(0)}</td><td>${w.c.wind_gusts_10m!=null?(+w.c.wind_gusts_10m).toFixed(0):'–'}</td>${hr(w).slice(0,times.length).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')+
+    `</tbody></table><p class="note">Wind in knots, direction it blows from. The wind used is the weighted average; ECMWF IFS and AIFS together carry half. AIFS runs 6-hourly, so its hours are interpolated. Current and waves: Open-Meteo marine (current from Météo-France SMOC, about 8 km grid).</p>`;
+  if(marine&&marine.current){const mc=marine.current;
+    // marine current velocity comes in km/h; direction is where it flows to, as the app expects
+    if(mc.ocean_current_velocity!=null)set('cs',mc.ocean_current_velocity/1.852,1);set('cd',mc.ocean_current_direction,0);set('wav',mc.wave_height,1)}
+  $('omsg').textContent=(verdict||'Wind models unavailable.')+(marine?'':' Marine data unavailable.')+' Wind fills in as the weighted model average; the Calypso takes over on the water.';
+  compute();
+}
+$('om').onclick=fetchMeteo;
+
+// ---------- race screen: chart or big numbers, for a phone or tablet on the boat ----------
+const TILES=[['Steer','sSteer','sSteerL'],['VMG vs target','sVmg','sVmgL'],['SOG','',''],['Next','',''],['Lift or knock','sShift','sShiftL'],['Speed vs polar','sPol','sPolL'],['Tacking angle','sTack','sTackL'],['Hull flight','sHeel','sHeelL'],['Wind','','']];
+let raceMode=st.raceMode||'nums',mwHome=null;
+function raceTiles(){
+  const sp=sim&&sim.spd!=null?sim.spd.toFixed(1)+' kn':'--',w=sim?sim.w:cond();
+  return TILES.map(([l,v,sub])=>{let val=v?$(v).textContent:'',col=v?$(v).style.color:'',sb=sub?$(sub).textContent:'';
+    if(l==='Steer'&&sim&&sim.awa!=null)sb=`AWA ${sim.awa.toFixed(0)}°`;
+    if(l==='Tacking angle'&&$('sTack').querySelector('span'))return`<div><span class="lab">${l}</span><span class="num">${$('sTack').innerHTML}</span><span class="sub">${esc(sb)}</span></div>`;
+    if(l==='VMG vs target'&&sim&&sim.vmgs){const [a,b]=val.split(' ['),md=median(sim.vmgs);
+      return`<div><span class="lab">${l}</span><span class="num"><span style="color:${col||'inherit'}">${esc(a)}</span><small class="br"> [${esc(b||'')}</small><small class="br2" style="color:${Math.round(md)<90?'var(--bad)':'inherit'}">median ${md.toFixed(0)}%</small></span><span class="sub big">${esc(sb)}</span></div>`}
+    if(l==='Speed vs polar'&&sim&&sim.pcts){const md=median(sim.pcts);
+      return`<div><span class="lab">${l}</span><span class="num"><span style="color:${col||'inherit'}">${esc(val)}</span><small class="br2" style="color:${Math.round(md)<90?'var(--bad)':'inherit'}">median ${md.toFixed(0)}%</small></span><span class="sub">${esc(sb)}</span></div>`}
+    if(l==='SOG'){sb=sim&&sim.twa!=null?`AWS ${sim.aws.toFixed(1)} · TWS ${(+sim.w.tws).toFixed(1)} kn`:'';return`<div><span class="lab">SOG</span><span class="num">${esc(sp)}${sim&&sim.spds?`<small class="br2">median ${median(sim.spds).toFixed(1)} kn</small>`:''}</span><span class="sub">${esc(sb)}</span></div>`}
+    if(l==='Next'){const nt=sim?sim.nextTxt||'Hold':'--',[a,b]=nt.split('\u0001');return`<div><span class="lab">Next</span><span class="num">${esc(a)}${b?`<small class="br2">${esc(b.trim())}</small>`:''}</span><span class="sub" style="white-space:normal">${esc(sim&&sim.markTxt?sim.markTxt:'')}</span></div>`}
+    if(l==='Wind'){const gc=$('sGust').style.color;return`<div><span class="lab">Wind</span><span class="num">${Math.round(w.twd)%360}° ${(+w.tws).toFixed(0)}<small class="br">&nbsp;kn&ensp;&ensp;[<span style="color:${gc||'inherit'}">${esc($('sGust').textContent)}</span>]</small></span><span class="sub">${esc($('sGustL').textContent)}</span></div>`}
+    return`<div><span class="lab">${l}</span><span class="num" style="color:${col||'inherit'}${val.length>9&&!val.includes(' [')&&!val.includes('\u0001')?';font-size:clamp(26px,5.5vmin,72px)':''}">${val.includes('\u0001')?esc(val.split('\u0001')[0])+'<small class="br">'+esc(val.split('\u0001')[1])+'</small>':val.includes(' [')?esc(val.split(' [')[0])+'<small class="br"> ['+esc(val.split(' [')[1])+'</small>':esc(val)}</span><span class="sub${l==='Steer'?' big':''}">${esc(sb)}</span></div>`}).join('')}
+function raceUpdate(){if($('race').hidden)return;$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);$('rtiles').innerHTML=raceTiles();$('rclock').textContent=sim?fmt(sim.t):'--:--'}
+function setRaceMode(m){raceMode=m;st.raceMode=m;save();$('race').className=m==='chart'?'chart':'nums';
+  $('rChart').classList.toggle('on',m==='chart');$('rNum').classList.toggle('on',m!=='chart');
+  if(m==='chart'){if(!mwHome){mwHome=document.createComment('mw');$('mw').before(mwHome)}$('rmap').append($('mw'))}else restoreMap();
+  requestAnimationFrame(()=>{if(map)map.resize();view=null;draw();raceUpdate()})}
+function restoreMap(){if(mwHome){mwHome.replaceWith($('mw'));mwHome=null}}
+$('raceOpen').onclick=async()=>{$('race').hidden=false;setRaceMode(raceMode);raceUpdate();try{await document.documentElement.requestFullscreen()}catch(e){}try{await navigator.wakeLock.request('screen')}catch(e){}};
+const closeRace=()=>{$('race').hidden=true;restoreMap();try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})};
+$('rChart').onclick=()=>setRaceMode('chart');$('rNum').onclick=()=>setRaceMode('nums');
+$('rStart').onclick=()=>$('run').click();
+
+// ---------- panel switches, and locks so settings are not changed by accident while racing ----------
+st.show=st.show||{chartP:1,condP:1,polP:1};
+function applyPanels(){document.querySelectorAll('#panels button').forEach(b=>{const on=!!st.show[b.dataset.p];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);$(b.dataset.p).classList.toggle('hide',!on)});
+  const side=document.querySelector('.side');side.classList.toggle('hide',!st.show.condP&&!st.show.polP);
+  requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})}
+$('panels').onclick=e=>{const p=e.target.dataset&&e.target.dataset.p;if(!p)return;st.show[p]=st.show[p]?0:1;save();applyPanels()};
+// Exit from the race screen needs a 1.5 s press and hold, so a splash cannot drop you back into the settings
+{const b=$('raceClose');let t=null;const cancel=()=>{clearTimeout(t);t=null;b.classList.remove('holding')};
+  b.addEventListener('pointerdown',()=>{b.classList.add('holding');t=setTimeout(()=>{cancel();closeRace()},1500)});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,cancel));
+  b.addEventListener('contextmenu',e=>e.preventDefault())}
+applyPanels();
+
+const ro=new ResizeObserver(()=>{if(map)map.resize();if(!sim&&!mapOn)fit();draw()});ro.observe($('mw'));
+
+// ---------- data log and status lights: every source shows when it last delivered, so a frozen app is obvious ----------
+const SRC={gps:{n:'GPS',live:1},cal:{n:'Calypso',live:1},meteo:{n:'Open-Meteo'},map:{n:'Map'},buoys:{n:'Buoys'},polar:{n:'Polar'},race:{n:'Race',hide:1}};
+const hhmmss=d=>d.toTimeString().slice(0,8);
+function dlog(k,txt,cls){cls=cls||'ok';const s=SRC[k];if(s){if(cls==='ok'){s.t=Date.now();s.bad=0}else if(cls==='bad')s.bad=1}
+  const el=$('dlog'),row=document.createElement('div');row.className=cls;row.textContent=hhmmss(new Date())+'  '+(s?s.n+': ':'')+txt;
+  el.prepend(row);while(el.childElementCount>200)el.lastChild.remove();lights()}
+$('logClr').onclick=()=>{$('dlog').textContent=''};
+const ago=s=>s<60?Math.round(s)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h';
+function lights(){const now=Date.now();
+  const h=`<span title="App clock: ticking means the app is running"><i class="ok"></i>${hhmmss(new Date())}</span>`+Object.entries(SRC).filter(([k,s])=>!s.hide).map(([k,s])=>{
+    let c='',txt=s.n;
+    if(s.live){const L=k==='gps'?GPS.last:CAL.last,on=k==='gps'?GPS.id!=null:!!CAL.dev;
+      if(!on&&!L){c='';txt+=' off'}else if(!L){c=s.bad?'bad':'old';txt+=' waiting'}
+      else{const a=(now-L.t)/1000;c=a<3?'ok':a<10?'old':'bad';txt+=a<3?(k==='gps'?` ±${Math.round(L.acc)} m`:` ${CAL.hz} Hz`):' '+ago(a)+' ago'}}
+    else if(s.bad)c='bad';else if(s.t){const a=(now-s.t)/1000;c=k==='meteo'?(a<3600?'ok':'old'):'ok';if(k==='meteo')txt+=' '+ago(a)+' ago'}
+    return`<span><i class="${c}"></i>${esc(txt)}</span>`}).join('');
+  $('lights').innerHTML=h;$('rlights').innerHTML=h}
+
+// ---------- GPS: Doppler speed and course from the phone, high accuracy ----------
+const GPS={id:null,last:null,n:0,nMin:0,want:false};
+function gpsStart(){if(GPS.id!=null)return;GPS.want=true;
+  if(!navigator.geolocation){dlog('gps','This device has no GPS access','bad');return}
+  GPS.id=navigator.geolocation.watchPosition(p=>{const c=p.coords,prev=GPS.last;
+      // drop poor fixes: they would put noise straight into SOG, VMG and the learned polar
+      if(c.accuracy>25){if(!GPS.poorT||Date.now()-GPS.poorT>30000){GPS.poorT=Date.now();dlog('gps',`Weak fix ±${Math.round(c.accuracy)} m, ignored`,'info')}return}
+      let sog=c.speed,cog=c.heading;
+      if((sog==null||isNaN(sog))&&prev){const a=fromLL(prev.lon,prev.lat),b=fromLL(c.longitude,c.latitude),dt=(p.timestamp-prev.ts)/1000;
+        if(dt>0){sog=Math.hypot(b.x-a.x,b.y-a.y)/dt;cog=(Math.atan2(b.x-a.x,b.y-a.y)/D+360)%360}}
+      GPS.last={lat:c.latitude,lon:c.longitude,sog:sog>0?sog:0,cog:cog==null||isNaN(cog)?null:cog,acc:c.accuracy,ts:p.timestamp,t:Date.now()};
+      GPS.n++;GPS.nMin++;if(GPS.n===1)dlog('gps',`First fix ±${Math.round(c.accuracy)} m`)},
+    e=>dlog('gps','GPS error: '+e.message,'bad'),{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  $('gpsBtn').textContent='Stop GPS';dlog('gps','Started, waiting for a fix','info')}
+function gpsStop(keepWant){if(GPS.id==null)return;navigator.geolocation.clearWatch(GPS.id);GPS.id=null;if(!keepWant)GPS.want=false;$('gpsBtn').textContent='Start GPS';dlog('gps','Stopped','info')}
+$('gpsBtn').onclick=()=>GPS.id==null?gpsStart():(sim&&sim.live?dlog('gps','Stays on during a live race','info'):gpsStop());
+
+// ---------- Calypso Ultrasonic over Bluetooth LE (Web Bluetooth, Chrome on Android) ----------
+// UUIDs and packet layout from Calypso's developer manual and the open calypso-anemometer driver:
+// data 0x2A39 notify, 10 bytes little-endian: speed cm/s (u16), angle ° (u16), battery /10 (u8), temp+100 (u8), roll+90 (u8), pitch+90 (u8), 360-heading (u16)
+// settings: 0xA001 mode (2 = normal), 0xA002 rate (1/4/8 Hz), 0xA003 compass (1 = on, gives heading, roll and pitch)
+const CAL={dev:null,last:null,acc:null,n:0,nMin:0,hz:0,compass:false,user:false,tries:0};
+const CSVC=[0x180d,0x180a,0x180f,0x181a,'0000a000-0000-1000-8000-00805f9b34fb','6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
+const cu=x=>BluetoothUUID.getCharacteristic(x);
+async function calConnect(){
+  if(CAL.dev){CAL.user=true;try{CAL.dev.gatt.disconnect()}catch(e){}CAL.dev=null;CAL.last=null;$('calBtn').textContent='Connect Calypso';dlog('cal','Disconnected','info');return}
+  if(!navigator.bluetooth){dlog('cal','Bluetooth is not available here. Open the app in Chrome on Android from its web address (not inside Claude).','bad');return}
+  try{const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'ULTRA'},{namePrefix:'Ultra'},{namePrefix:'CALYPSO'},{namePrefix:'Calypso'},{services:[0x180d]}],optionalServices:CSVC});
+    CAL.dev=dev;CAL.user=false;CAL.tries=0;dev.addEventListener('gattserverdisconnected',calLost);$('calBtn').textContent='Disconnect Calypso';await calSetup()}
+  catch(e){if(e.name==='NotFoundError')dlog('cal','No device picked','info');else{dlog('cal','Could not connect: '+e.message,'bad');if(CAL.dev)calLost()}}}
+async function calSetup(){
+  dlog('cal','Connecting to '+(CAL.dev.name||'device')+'…','info');
+  const gatt=await CAL.dev.gatt.connect(),chars={};
+  for(const s of await gatt.getPrimaryServices()){try{for(const ch of await s.getCharacteristics())chars[ch.uuid]=ch}catch(e){}}
+  const w=async(id,val,label)=>{const ch=chars[cu(id)];if(!ch)return false;try{await ch.writeValue(Uint8Array.of(val));return true}catch(e){dlog('cal','Could not set '+label,'info');return false}};
+  // 4 Hz, averaged to one value per second: steadier angles than 1 Hz for little extra battery
+  await w(0xa001,2,'normal mode');const rateOk=await w(0xa002,4,'4 Hz rate');CAL.compass=await w(0xa003,1,'compass on');
+  const bat=chars[cu(0x2a19)];if(bat){try{CAL.bat=(await bat.readValue()).getUint8(0)}catch(e){}}
+  const data=chars[cu(0x2a39)];
+  if(data){await data.startNotifications();data.addEventListener('characteristicvaluechanged',e=>calPacket(e.target.value))}
+  else{const s=chars[cu(0x2a72)],d=chars[cu(0x2a73)];if(!s||!d)throw Error('this device does not send wind data that the app knows');
+    // Mini: separate speed and angle characteristics
+    let ls=null;await s.startNotifications();s.addEventListener('characteristicvaluechanged',e=>{ls=e.target.value.getUint16(0,true)/100});
+    await d.startNotifications();d.addEventListener('characteristicvaluechanged',e=>{if(ls!=null)calSample(ls/KN,e.target.value.getUint16(0,true)/100,null,null,null)});CAL.compass=false}
+  CAL.tries=0;dlog('cal',`Connected to ${CAL.dev.name||'Calypso'}${rateOk?' (4 Hz asked; the Mini runs at 1 Hz)':''}${CAL.compass?', compass on if fitted':', no compass: heading from GPS, heel from the phone'}${CAL.bat!=null?', battery '+CAL.bat+'%':''}`)}
+function calPacket(v){if(v.byteLength<4)return;
+  const aws=v.getUint16(0,true)/100/KN,awa=v.getUint16(2,true)%360;
+  // the Mini sends 5 bytes (speed, angle, battery); the Portable adds temperature, roll, pitch and compass
+  let hdg=null,roll=null;if(v.byteLength>=5)CAL.bat=v.getUint8(4)*10;
+  if(v.byteLength>=10&&CAL.compass){const r=v.getUint8(6),pt=v.getUint8(7),hh=v.getUint16(8,true);
+    // all-zero tilt and heading means the unit has no compass fitted
+    if(r||pt||hh){roll=r-90;hdg=(360-hh)%360}}
+  calSample(aws,awa,hdg,roll)}
+// CMI1022 Mini measures up to 25 m/s (48.6 kn); readings at the limit are clipped, so they are flagged and not used
+const AWS_MAX=25/KN;
+function calSample(aws,awa,hdg,roll){
+  if(aws>=AWS_MAX*0.99){const t=Date.now();if(!CAL.sat||t-CAL.satLog>30000){CAL.satLog=t;dlog('cal',`Wind at the sensor's 25 m/s (48.6 kn) limit: reading ignored`,'bad')}CAL.sat=t;return}
+  // accumulate the apparent wind as a vector relative to the bow, so angles around 0°/360° average correctly
+  const a=CAL.acc||(CAL.acc={x:0,y:0,hx:0,hy:0,r:0,k:0,kh:0});
+  a.x+=aws*Math.sin(awa*D);a.y+=aws*Math.cos(awa*D);a.k++;
+  if(hdg!=null){a.hx+=Math.sin(hdg*D);a.hy+=Math.cos(hdg*D);a.r+=roll;a.kh++}
+  CAL.n++;CAL.nMin++;const t=Date.now();
+  if(!CAL.last||t-CAL.last.t>=1000)calFlush(t)}
+function calFlush(t){const a=CAL.acc;if(!a||!a.k)return;
+  const aws=Math.hypot(a.x,a.y)/a.k,awa=(Math.atan2(a.x,a.y)/D+360)%360;
+  CAL.hz=CAL.last?Math.max(1,Math.round(a.k*1000/Math.max(1,t-CAL.last.t))):a.k;
+  CAL.last={aws,awa,hdg:a.kh?(Math.atan2(a.hx,a.hy)/D+360)%360:null,roll:a.kh?a.r/a.kh:null,t};CAL.acc=null}
+function calLost(){if(CAL.user||!CAL.dev)return;
+  // keep trying with a growing gap, so a splash or a dropout does not end the session but a dead sensor does not drain the phone
+  const gap=Math.min(30,2*2**CAL.tries);CAL.tries++;dlog('cal',`Link lost, retrying in ${gap} s`,'bad');
+  setTimeout(async()=>{if(!CAL.dev||CAL.user)return;try{await calSetup()}catch(e){calLost()}},gap*1000)}
+$('calBtn').onclick=calConnect;
+// ---------- heel from the phone's own accelerometer (the Calypso Mini has no tilt sensor) ----------
+// gravity is low-passed (about 1 s) so wave slap averages out; heel is the sideways tilt from the level reference,
+// taken about the boat's fore-aft line, assumed to be the screen's facing direction (phone mounted facing aft or forward)
+const PH={g:null,g0:Array.isArray(st.g0)?st.g0:null,on:false,t:0};
+const onMotion=e=>{const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;const k=0.03;
+  PH.g=PH.g?[PH.g[0]+k*(a.x-PH.g[0]),PH.g[1]+k*(a.y-PH.g[1]),PH.g[2]+k*(a.z-PH.g[2])]:[a.x,a.y,a.z];PH.t=Date.now()};
+function phoneOn(){if(PH.on||!('DeviceMotionEvent' in window))return;PH.on=true;addEventListener('devicemotion',onMotion)}
+function phoneOff(){if(!PH.on)return;PH.on=false;removeEventListener('devicemotion',onMotion);PH.g=null}
+const nrm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l)},dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function phoneHeel(){if(!PH.g||!PH.g0||Date.now()-PH.t>3000)return NaN;const u=nrm(PH.g0),g=nrm(PH.g);
+  let ax=[0,0,1];if(Math.abs(dot(ax,u))>0.9)ax=[0,1,0];
+  const f=nrm(ax.map((x,i)=>x-dot(ax,u)*u[i])),l=[u[1]*f[2]-u[2]*f[1],u[2]*f[0]-u[0]*f[2],u[0]*f[1]-u[1]*f[0]];
+  return Math.atan2(dot(g,l),dot(g,u))/D}
+$('levelBtn').onclick=()=>{let did=[];
+  if(CAL.last&&CAL.last.roll!=null){$('roll0').value=CAL.last.roll.toFixed(1);st.roll0=$('roll0').value;did.push(`Calypso heel zero ${CAL.last.roll.toFixed(1)}°`)}
+  const grab=()=>{if(PH.g){PH.g0=PH.g.slice();st.g0=PH.g0;did.push('phone level reference set')}save();
+    dlog(did.length?'cal':'race',did.length?'Level set: '+did.join(', '):'Set level: no tilt sensor answered','info');if(!(sim&&sim.live))phoneOff()};
+  if(PH.g)grab();else{phoneOn();setTimeout(grab,1500)}};
+// AWA as the app uses it: sensor offset, then upwash correction that is full at 40° AWA and gone by 90°
+const corrAwa=raw=>{let a=((raw+(+$('awaOff').value||0))%360+360)%360,sg=a>180?-1:1,m=a>180?360-a:a;
+  const u=+$('upw').value||0;m=Math.max(0,m-u*Math.min(1,Math.max(0,(90-m)/50)));return{a:(sg*m+360)%360,pre:sg*(a>180?360-a:a)}};
+
+// ---------- live race: GPS + Calypso, one update a second ----------
+let wakeLock=null;const keepAwake=async()=>{try{if(!wakeLock)wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>wakeLock=null)}catch(e){}};
+function runLabel(){const live=$('src').value==='live';$('run').textContent=live?'Start live race':'Run practice race with shifts';$('rStart').textContent=live?'Start race':'Practice race'}
+function startLive(){stopSim();gpsStart();keepAwake();phoneOn();const c=cond(),g=GPS.last&&Date.now()-GPS.last.t<10000?GPS.last:null;
+  const p0=g?fromLL(g.lon,g.lat):{x:marks[0].x,y:marks[0].y};
+  sim={live:true,log:newSession(c),t:0,t0:Date.now(),leg:1,pos:p0,s:0,h:0,track:[p0],step:1,reroutes:0,w:{twd:c.twd,tws:c.tws},routeT:0,calN:0,kb:0,buf:[],lastMan:-99,sog:0};
+  sim.log.src='Live';plan=routeCourse(1,sim.pos,0,c,c);sim.rw=c.twd;sim.rws=c.tws;sim.rp=p0;
+  $('sTack').textContent='--';dlog('race','Live race started, '+marks.length+' marks','info');
+  sim.iv=setInterval(liveTick,1000);liveTick()}
+function liveTick(){
+  const c=cond(),now=Date.now(),g=GPS.last;sim.t=Math.round((now-sim.t0)/1000);
+  if(!g||now-g.t>10000){$('live').textContent='Waiting for GPS…';raceUpdate();return}
+  calFlush(now);
+  const cal=CAL.last&&now-CAL.last.t<5000&&!(CAL.sat&&now-CAL.sat<2000)?CAL.last:null,pos=fromLL(g.lon,g.lat);
+  // through-water velocity = ground velocity minus current: polars, VMG and true wind are all relative to the water
+  const cog=g.cog!=null?g.cog:sim.h,gx=Math.sin(cog*D)*g.sog,gy=Math.cos(cog*D)*g.sog,wx=gx-Math.sin(c.cd*D)*c.cs*KN,wy=gy-Math.cos(c.cd*D)*c.cs*KN,stw=Math.hypot(wx,wy);
+  let h=sim.h;if($('hdgSrc').value==='cal'&&cal&&cal.hdg!=null)h=cal.hdg;else if(stw>0.4)h=(Math.atan2(wx,wy)/D+360)%360;
+  // true wind: measured apparent wind plus the boat's own motion through the water, then blended in over the forecast
+  const fx=-Math.sin(c.twd*D)*c.tws,fy=-Math.cos(c.twd*D)*c.tws;let tx=fx,ty=fy;
+  if(cal){const ca=corrAwa(cal.awa),a=ca.a,ad=(h+a)*D,mx=-Math.sin(ad)*cal.aws+wx/KN,my=-Math.cos(ad)*cal.aws+wy/KN;
+    sim.mw=sim.mw?{x:sim.mw.x+0.2*(mx-sim.mw.x),y:sim.mw.y+0.2*(my-sim.mw.y)}:{x:mx,y:my};
+    sim.calN++;sim.kb=Math.min(1,sim.calN/60);tx=fx+(sim.mw.x-fx)*sim.kb;ty=fy+(sim.mw.y-fy)*sim.kb;
+    sim.aws=cal.aws;sim.awa=a>180?360-a:a;sim.mraw={twd:(Math.atan2(-mx,-my)/D+360)%360,awa:ca.pre};sim.mwT=now}
+  else{sim.mraw=null;
+    // Calypso gap (dropout or over range): hold the last measured wind, then fade back to the forecast over a minute
+    if(sim.mw){const k=sim.kb*Math.max(0,1-(now-sim.mwT-5000)/60000);tx=fx+(sim.mw.x-fx)*k;ty=fy+(sim.mw.y-fy)*k}}
+  sim.w={twd:(Math.atan2(-tx,-ty)/D+360)%360,tws:Math.max(0.5,Math.hypot(tx,ty))};
+  const rel=((h-sim.w.twd+540)%360)-180,side=rel>=0?1:-1,twa=Math.abs(rel);
+  if(sim.s&&side!==sim.s){sim.lastMan=sim.t;sim.calTk=twa<90?{t:sim.t,side}:null}
+  calibTrack(side,twa);
+  // the plan's heading for this moment sets the target angle on reaches
+  sim.step=Math.max(1,1+Math.floor((sim.t-sim.routeT)/DT));const l=plan&&plan[0],tp=l&&l.pts[Math.min(sim.step,l.pts.length-1)];
+  const tg0=targets(sim.w.tws);sim.planTwa=tp&&tp.h!=null?Math.max(adiff(tp.h,sim.w.twd),tg0.up[0]):twa;
+  const vp=speed(Math.max(twa,P.twa[0]),sim.w.tws)*KN;
+  sim.sog=g.sog;
+  analyse(c,h,stw,vp,twa,side,cal&&cal.roll!=null?Math.abs(cal.roll-(+$('roll0').value||0)):Math.abs(phoneHeel()));
+  sim.pos=pos;const L=sim.track[sim.track.length-1];if(Math.hypot(pos.x-L.x,pos.y-L.y)>3){sim.track.push(pos);if(sim.track.length>20000)sim.track.splice(0,1000)}
+  // learned polar: only with measured wind, 10 s averages, nothing within 20 s of a tack or gybe
+  if(cal&&sim.kb>=1&&sim.t-sim.lastMan>20){sim.buf.push(stw/KN);if(sim.buf.length>=10){const avg=sim.buf.reduce((a,b)=>a+b,0)/sim.buf.length;sim.buf=[];
+      if(twa>=35&&twa<=175){const a=Math.min(170,Math.max(40,Math.round(twa/10)*10)),k=a+'|'+nearest(sim.w.tws);if(!(sim.log.cells[k]>=avg))sim.log.cells[k]=+avg.toFixed(2)}}}
+  else sim.buf=[];
+  if(sim.t%60===0){saveSession(sim.log);renderLog()}
+  sim.h=h;sim.s=side;
+  // mark rounding: inside the set radius
+  const m=marks[sim.leg];if(Math.hypot(m.x-pos.x,m.y-pos.y)<(+$('mrad').value||25)){roundMark();return}
+  // re-route every 30 s if anything has moved, at once on a 4° shift; skip the work when nothing changed (saves battery, same answer)
+  const sh=adiff(sim.w.twd,sim.rw),since=sim.t-sim.routeT,exp=tp?Math.hypot(tp.x-pos.x,tp.y-pos.y):99;
+  if(sh>=4||(since>=30&&(sh>=1.5||Math.abs(sim.w.tws-sim.rws)>=0.7||exp>30))||since>=120)reroute(c);
+  status(h,stw,twa);draw();raceUpdate()}
+// calibration from tacks: compare 30 s before each tack (ending 10 s before) with 30 s after it (from 15 s after)
+// a sensor not on the centreline makes the signed AWA lopsided; upwash makes the true wind direction jump at every tack
+function calibTrack(side,twa){
+  if(sim.mraw)(sim.ch=sim.ch||[]).push([sim.t,sim.mraw.twd,sim.mraw.awa]);if(sim.ch&&sim.ch.length>150)sim.ch.splice(0,30);
+  const k=sim.calTk;if(!k||sim.t-k.t<45)return;sim.calTk=null;if(twa>=90||side!==k.side||!sim.ch)return;
+  const win=(a,b)=>sim.ch.filter(r=>r[0]>=k.t+a&&r[0]<=k.t+b),B=win(-40,-10),A=win(15,45);if(B.length<20||A.length<20)return;
+  const tw=r=>cmean(r.map(q=>q[1])),aw=r=>r.reduce((x,q)=>x+q[2],0)/r.length;
+  const d=((tw(A)-tw(B)+540)%360)-180,split=k.side<0?d:-d,off=-(aw(A)+aw(B))/2;
+  // wind that keeps shifting during the window would spoil the sample
+  if(Math.abs(split)>20)return;
+  (sim.cals=sim.cals||[]).push({split,off});const n=sim.cals.length;
+  const uS=median(sim.cals.map(c=>c.split))/3.5,oS=median(sim.cals.map(c=>c.off));
+  sim.calSug={u:Math.round(((+$('upw').value||0)+uS)*2)/2,o:Math.round((+$('awaOff').value||0)+oS),n};
+  $('calSug').innerHTML=`Calibration from ${n} tack${n>1?'s':''}: AWA offset <b>${sim.calSug.o}°</b>, upwash correction <b>${sim.calSug.u}°</b>${n<3?' (needs 3 tacks before applying)':' <button id="calApply">Apply</button>'}`;
+  if(n>=3)$('calApply').onclick=()=>{$('awaOff').value=sim.calSug.o;$('upw').value=sim.calSug.u;st.awaOff=sim.calSug.o;st.upw=sim.calSug.u;save();sim.cals=[];dlog('cal',`Calibration applied: offset ${sim.calSug.o}°, upwash ${sim.calSug.u}°`);$('calSug').textContent='Calibration applied. New suggestions build from the next tacks.'};
+  dlog('cal',`Tack check ${n}: wind jumped ${split.toFixed(1)}°, AWA lopsided ${off.toFixed(1)}°`,'info')}
+function reroute(c){plan=routeCourse(sim.leg,sim.pos,sim.s,sim.w,c);sim.routeT=sim.t;sim.step=1;sim.reroutes++;sim.rw=sim.w.twd;sim.rws=sim.w.tws}
+function roundMark(){const c=cond(),m=marks[sim.leg];dlog('race',`Rounded ${m.n} at ${fmt(sim.t)}`,'info');sim.leg++;
+  if(sim.leg>=marks.length){finish();return}reroute(c);status(sim.h,0,sim.twa||0);draw();raceUpdate()}
+{const b=$('rMark');let t=null;const cancel=()=>{clearTimeout(t);t=null;b.classList.remove('holding')};
+  b.addEventListener('pointerdown',()=>{if(!sim||!sim.live)return;b.classList.add('holding');t=setTimeout(()=>{cancel();roundMark()},1500)});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,cancel));b.addEventListener('contextmenu',e=>e.preventDefault())}
+
+// one heartbeat for lights and minute summaries; slows down when nothing is live
+let beatN=0;setInterval(()=>{if(document.hidden)return;beatN++;const live=GPS.id!=null||CAL.dev;if(!live&&beatN%5)return;
+  if(CAL.dev&&CAL.last&&Date.now()-CAL.last.t<5000)$('calRead').textContent=`Calypso: AWS ${CAL.last.aws.toFixed(1)} kn · AWA ${Math.round(CAL.last.awa>180?CAL.last.awa-360:CAL.last.awa)}°${CAL.last.hdg!=null?' · HDG '+Math.round(CAL.last.hdg)+'° · heel '+Math.abs(CAL.last.roll-(+$('roll0').value||0)).toFixed(0)+'°':''}${CAL.bat!=null?' · battery '+CAL.bat+'%':''} · GPS: ${GPS.last?(GPS.last.sog/KN).toFixed(1)+' kn ±'+Math.round(GPS.last.acc)+' m':GPS.id!=null?'waiting':'off'}`;
+  else $('calRead').textContent=`Calypso: ${CAL.dev?'connecting':'not connected'} · GPS: ${GPS.last&&GPS.id!=null?(GPS.last.sog/KN).toFixed(1)+' kn ±'+Math.round(GPS.last.acc)+' m':GPS.id!=null?'waiting':'off'}`;
+  if(PH.on&&PH.g0){const hh=phoneHeel();if(!isNaN(hh))$('calRead').textContent+=' · phone heel '+Math.abs(hh).toFixed(0)+'°'}
+  if(beatN%60===0){if(GPS.id!=null)dlog('gps',`${GPS.nMin} fixes in the last minute${GPS.last?', ±'+Math.round(GPS.last.acc)+' m':''}`,GPS.nMin?'ok':'bad');
+    if(CAL.dev)dlog('cal',`${CAL.nMin} samples in the last minute${CAL.bat!=null?', battery '+CAL.bat+'%':''}`,CAL.nMin?'ok':'bad');GPS.nMin=0;CAL.nMin=0}
+  lights()},1000);
+// GPS off in the background unless racing: the biggest battery saver on a phone
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!=null&&!(sim&&sim.live))gpsStop(true)}else{if(GPS.want&&GPS.id==null)gpsStart();if(sim&&sim.live)keepAwake();lights()}});
+
+// ---------- 6-digit PIN: asked when the app opens, never while a race is running ----------
+{const KEY='catpin';let mode='',buf='',first='',fails=0,until=0,forgot=0;
+  const hash=async p=>{const salt=localStorage.getItem(KEY+'s')||(()=>{const s=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');localStorage.setItem(KEY+'s',s);return s})();
+    const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+':'+p));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+  const show=(m,t,msgTxt)=>{mode=m;buf='';$('pinT').textContent=t;$('pinMsg').textContent=msgTxt||'';$('pin').hidden=false;dots();$('pinForgot').hidden=m!=='enter'};
+  const dots=()=>[...$('pinDots').children].forEach((d,i)=>d.classList.toggle('f',i<buf.length));
+  async function done(){const p=buf;buf='';dots();
+    if(mode==='set'){first=p;show('confirm','Confirm PIN');return}
+    if(mode==='confirm'){if(p!==first){show('set','Choose a 6-digit PIN','The two PINs did not match. Try again.');return}localStorage.setItem(KEY,await hash(p));$('pin').hidden=true;dlog('race','PIN set','info');return}
+    if(mode==='enter'||mode==='verify'){if(await hash(p)===localStorage.getItem(KEY)){fails=0;if(mode==='verify')show('set','Choose a new 6-digit PIN');else $('pin').hidden=true;return}
+      fails++;if(fails>=5){until=Date.now()+30000;fails=0;$('pinMsg').textContent='Too many tries. Wait 30 seconds.'}else $('pinMsg').textContent='Wrong PIN';}}
+  const key=k=>{if(Date.now()<until)return;if(k==='x')buf=buf.slice(0,-1);else if(k==='c')buf='';else if(/^\d$/.test(k)&&buf.length<6)buf+=k;dots();if(buf.length===6)done()};
+  $('pinPad').onclick=e=>{const b=e.target.closest('button');if(b)key(b.dataset.k||b.textContent)};
+  document.addEventListener('keydown',e=>{if($('pin').hidden)return;if(/^\d$/.test(e.key))key(e.key);else if(e.key==='Backspace')key('x')});
+  $('pinForgot').onclick=()=>{if(Date.now()-forgot<6000){['catpin','catpins','catroute','catlog'].forEach(k=>localStorage.removeItem(k));location.reload();return}
+    forgot=Date.now();$('pinMsg').textContent='Resetting clears the PIN and everything saved on this phone: polars, course, settings and the learned polar log. Tap Forgot PIN again within 5 seconds to confirm.'};
+  window.catLock=()=>{if(sim)return;if(localStorage.getItem(KEY))show('enter','Enter PIN')};
+  const hasCrypto=!!(window.crypto&&crypto.subtle);
+  if(!hasCrypto){dlog('race','PIN needs a secure (https) address, so it is off here','info')}
+  else if(localStorage.getItem(KEY))show('enter','Enter PIN');else show('set','Choose a 6-digit PIN','This PIN opens the app on this phone.');
+  // lock again after 30 minutes in the background, but never during a race
+  let hidAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)hidAt=Date.now();else if(hidAt&&Date.now()-hidAt>1800000&&!sim)window.catLock()});
+  const cp=document.createElement('button');cp.textContent='Change PIN';cp.onclick=()=>{if(localStorage.getItem(KEY)&&hasCrypto)show('verify','Enter current PIN')};$('calBtn').parentElement.append(cp)}
+
+// installable app: cache the app so it opens with no signal
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(()=>dlog('race','App saved for offline use','info')).catch(()=>{});
+runLabel();lights();
+
+setTimeout(setBase,0);
+compute();
+}
+</script>
+</body>
+</html>
