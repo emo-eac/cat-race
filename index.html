@@ -360,17 +360,22 @@ function manHint(){const el=$('manHint');if(!el)return;const b=(st.manLoss||{})[
   $('useMan').onclick=()=>{if(t!=null)$('tack').value=Math.round(t);if(g!=null)$('gybe').value=Math.round(g);compute();dlog('race',`Manoeuvre losses set from your races: tack ${$('tack').value} s, gybe ${$('gybe').value} s`,'info')}}
 function cond(){const g=i=>+$(i).value||0;return{twd:g('twd'),tws:g('tws'),cd:g('cd'),cs:g('cs'),amp:g('amp'),per:g('per'),tack:g('tack'),gybe:g('gybe'),hfly:g('hfly'),hmax:g('hmax')}}
 function routeLeg(from,to,startSide,w,c){
-  const cx=Math.sin(c.cd*D)*c.cs*KN*DT,cy=Math.cos(c.cd*D)*c.cs*KN*DT;
   // wind is steady through a leg, so boat speed, side and direction for each heading are worked out once (same maths, far fewer calls)
-  const H=[];for(let h=0;h<360;h+=3){const rel=((h-w.twd+540)%360)-180,twa=Math.abs(rel),v=speed(twa,w.tws)*KN;if(v<=0)continue;
-    H.push({h,twa,side:rel>=0?1:-1,v,sx:Math.sin(h*D),sy:Math.cos(h*D),pen:twa<90?c.tack:c.gybe,near:Math.max(v*DT*0.6,8)})}
+  const H=[];let vmax=0;for(let h=0;h<360;h+=3){const rel=((h-w.twd+540)%360)-180,twa=Math.abs(rel),v=speed(twa,w.tws)*KN;if(v<=0)continue;if(v>vmax)vmax=v;
+    H.push({h,twa,side:rel>=0?1:-1,v,sx:Math.sin(h*D),sy:Math.cos(h*D),pen:twa<90?c.tack:c.gybe})}
+  if(!H.length)return null;
+  // time step: 5 s normally; on very long or very slow legs (light wind, big course) a multiple of 5 s so a leg takes about 240 steps at most.
+  // The route is then filled back in at 5 s spacing, so steering and timings work the same; tack points are placed to within that step.
+  const est=Math.hypot(to.x-from.x,to.y-from.y)/(0.35*vmax),k=Math.max(1,Math.ceil(est/(240*DT))),dt=DT*k;
+  const cx=Math.sin(c.cd*D)*c.cs*KN*dt,cy=Math.cos(c.cd*D)*c.cs*KN*dt;
+  for(const q of H)q.near=Math.max(q.v*dt*0.6,8);
   const nodes=[{x:from.x,y:from.y,p:-1,s:startSide,h:null}],tx=to.x,ty=to.y;
   let front=[0];
   for(let step=1;step<2000;step++){
     const bins=new Array(484);let best=null;
     for(const fi of front){const f=nodes[fi];
       for(const q of H){
-        let t=DT;if(f.s&&q.side!==f.s)t-=q.pen;
+        let t=dt;if(f.s&&q.side!==f.s)t-=q.pen;
         const d=t>0?q.v*t:0;
         const nx=f.x+q.sx*d+cx,ny=f.y+q.sy*d+cy;
         const ex=tx-nx,ey=ty-ny,rem=Math.sqrt(ex*ex+ey*ey);
@@ -378,7 +383,7 @@ function routeLeg(from,to,startSide,w,c){
         const dx=nx-from.x,dy=ny-from.y,b=Math.round(Math.atan2(dx,dy)/D/1.5),r=dx*dx+dy*dy;
         const key=(b+121)*2+(q.side>0?1:0),cur=bins[key];if(!cur||r>cur.r)bins[key]={x:nx,y:ny,p:fi,s:q.side,h:q.h,r};
       }}
-    if(best){nodes.push(best);return trace(nodes,nodes.length-1,step,to)}
+    if(best){nodes.push(best);return trace(nodes,nodes.length-1,step,to,k)}
     // keep only bins that are not hopelessly far from the mark
     const arr=bins.filter(Boolean);let minRem=Infinity;for(const n of arr){n.rem=Math.hypot(tx-n.x,ty-n.y);if(n.rem<minRem)minRem=n.rem}
     front=[];for(const n of arr){if(n.rem<minRem+600){nodes.push(n);front.push(nodes.length-1)}}
@@ -386,10 +391,11 @@ function routeLeg(from,to,startSide,w,c){
   }
   return null;
 }
-function trace(nodes,i,steps,to){
-  const pts=[];while(i>=0){pts.push(nodes[i]);i=nodes[i].p}pts.reverse();
+function trace(nodes,i,steps,to,k=1){
+  let pts=[];while(i>=0){pts.push(nodes[i]);i=nodes[i].p}pts.reverse();
   pts[pts.length-1]={...pts[pts.length-1],x:to.x,y:to.y};
-  return{pts,time:steps*DT};
+  if(k>1){const f=[pts[0]];for(let j=1;j<pts.length;j++){const a=pts[j-1],b=pts[j];for(let n=1;n<=k;n++)f.push(n===k?b:{x:a.x+(b.x-a.x)*n/k,y:a.y+(b.y-a.y)*n/k,s:b.s,h:b.h})}pts=f}
+  return{pts,time:steps*DT*k};
 }
 // rounding point: 15 m outside the mark on the side the boat must pass, so the route goes the right way round
 // (leaving a mark to port puts the boat on the right of the mark as it turns)
@@ -404,6 +410,7 @@ function renderCourse(){const el=$('clist');if(!el)return;
 function routeCourse(fromIdx,pos,side,w,c,max){
   const legs=[];let p=pos,s=side;
   for(let i=fromIdx;i<marks.length&&(!max||i<fromIdx+max);i++){
+    if(typeof LEG==='function')LEG(i-fromIdx+1,Math.min(marks.length,max?fromIdx+max:marks.length)-fromIdx);
     const tgt=wpt(i),r=routeLeg(p,tgt,s,w,c);if(!r)return null;r.mi=i;
     r.name=marks[i-1]&&i===fromIdx&&pos!==marks[i-1]?'To '+marks[i].n:marks[i-1].n+' → '+marks[i].n;
     legs.push(r);p=tgt;s=r.pts[r.pts.length-1].s;
@@ -412,12 +419,20 @@ function routeCourse(fromIdx,pos,side,w,c,max){
 }
 // routing runs in a background worker so the screen never stalls; same code, same answers; falls back to the main thread if workers fail
 let RW=null,rwId=0;const rwWait=new Map();
-try{RW=new Worker(URL.createObjectURL(new Blob([[`const D=${D},KN=${KN},DT=${DT};let P,marks;`,lerpIdx,speed,routeLeg,trace,wpt,routeCourse].map(String).join('\n')+
-  `\nonmessage=e=>{const d=e.data;P=d.P;marks=d.marks;let r=null;try{r=routeCourse(d.from,d.pos,d.side,d.w,d.c,d.max)}catch(_){}postMessage({id:d.id,plan:r})}`],{type:'text/javascript'})));
-  RW.onmessage=e=>{const q=rwWait.get(e.data.id);if(q){rwWait.delete(e.data.id);q.res(e.data.plan)}};
-  RW.onerror=()=>{RW=null;rwWait.forEach(q=>q.res(routeCourse(...q.a)));rwWait.clear();dlog('race','Background routing unavailable: routing on the main thread','info')}}catch(e){RW=null}
-function routeAsync(...a){if(!RW)return Promise.resolve(routeCourse(...a));const id=++rwId;
-  return new Promise(res=>{rwWait.set(id,{res,a});RW.postMessage({id,P,marks,from:a[0],pos:a[1],side:a[2],w:a[3],c:a[4],max:a[5]})})}
+function rwStart(){try{RW=new Worker(URL.createObjectURL(new Blob([[`const D=${D},KN=${KN},DT=${DT};let P,marks,cur=0;const LEG=(n,of)=>postMessage({id:cur,leg:n,of});`,lerpIdx,speed,routeLeg,trace,wpt,routeCourse].map(String).join('\n')+
+  `\nonmessage=e=>{const d=e.data;cur=d.id;P=d.P;marks=d.marks;let r=null,err=null;try{r=routeCourse(d.from,d.pos,d.side,d.w,d.c,d.max)}catch(x){err=String(x&&x.message||x)}postMessage({id:d.id,plan:r,err})}`],{type:'text/javascript'})));
+  RW.onmessage=e=>{const m=e.data,q=rwWait.get(m.id);if(!q)return;if(m.leg){if(q.kind==='course'&&!sim){routeMsg=`Calcing... leg ${m.leg} of ${m.of}`;if(!$('race').hidden)draw()}return}
+    rwWait.delete(m.id);if(m.err){dlog('race','Routing error: '+m.err,'bad');routeMsg='Routing error: '+m.err}q.res(m.plan)};
+  RW.onerror=e=>{const why=(e&&e.message)||'worker failed';dlog('race','Background routing failed ('+why+'): routing on the main thread','bad');try{RW.terminate()}catch(_){}RW=null;
+    const w=[...rwWait.values()];rwWait.clear();w.forEach(q=>q.res(routeCourse(...q.a)))}}
+  catch(e){RW=null;dlog('race','Background routing unavailable ('+e.message+'): routing on the main thread','info')}}
+rwStart();
+// kind 'course' = the race-screen route before the start: a newer request cancels an older one still running
+function routeAsync(kind,...a){if(!RW)return Promise.resolve(routeCourse(...a));
+  if(kind==='course'){const old=[...rwWait.values()];if(old.length&&old.every(q=>q.kind==='course')){try{RW.terminate()}catch(_){}rwWait.clear();old.forEach(q=>q.res(undefined));rwStart();if(!RW)return Promise.resolve(routeCourse(...a))}}
+  const id=++rwId;
+  return new Promise(res=>{rwWait.set(id,{res,a,kind});try{RW.postMessage({id,P,marks,from:a[0],pos:a[1],side:a[2],w:a[3],c:a[4],max:a[5]})}
+    catch(e){rwWait.delete(id);dlog('race','Background routing could not start ('+e.message+'): routing on the main thread','bad');res(routeCourse(...a))}})}
 function legStats(r,w){
   let dist=0,man=0,tk=0,gy=0,twa=0,n=0;const sog=[];
   for(let i=1;i<r.pts.length;i++){const a=r.pts[i-1],b=r.pts[i];dist+=Math.hypot(b.x-a.x,b.y-a.y);
@@ -467,7 +482,7 @@ function draw(){
         const e={x:m.x-gx/gl*L,y:m.y-gy/gl*L};
         ctx.setLineDash([8,6]);ctx.strokeStyle='rgba(255,210,63,.85)';ctx.beginPath();ctx.moveTo(sx(m),sy(m));ctx.lineTo(sx(e),sy(e));ctx.stroke();ctx.setLineDash([]);
         // label partway along: sd>0 means wind over the port side, i.e. port tack or gybe
-        const q={x:m.x-gx/gl*260,y:m.y-gy/gl*260};lbl((sd>0?'Port':'Stbd')+' layline',sx(q)+6,sy(q),'#ffd23f')})});}
+        const lm=Math.min(L*0.8,150/pxPerM()),q={x:m.x-gx/gl*lm,y:m.y-gy/gl*lm};lbl((sd>0?'Port':'Stbd')+' layline',sx(q)+6,sy(q),'#ffd23f')})});}
   // course rhumb lines
   ctx.strokeStyle=wireOn||sim?'rgba(156,195,211,.25)':'rgba(244,251,255,.85)';ctx.lineWidth=wireOn||sim?1:2.5;ctx.beginPath();marks.forEach((m,i)=>i?ctx.lineTo(sx(m),sy(m)):ctx.moveTo(sx(m),sy(m)));ctx.stroke();
   // plan
@@ -515,8 +530,8 @@ function compute(){compN++;
   const rsig=JSON.stringify([marks,c,polSig,$('pol').value.length]);
   if(sim)plan=routeCourse(1,marks[0],0,c,c);
   else if(rsig===routeSig&&routeMemo)plan=routeMemo;
-  else{const my=compN;routeMsg='Working out the route…';plan=null;draw();
-    routeAsync(1,marks[0],0,c,c).then(p=>{if(my!==compN||sim)return;plan=p;routeSig=rsig;routeMemo=p;afterRoute(c)});return}
+  else{const my=compN;routeMsg='Calcing...';plan=null;draw();
+    routeAsync('course',1,marks[0],0,c,c).then(p=>{if(p===undefined||my!==compN||sim)return;plan=p;routeSig=rsig;routeMemo=p;afterRoute(c)});return}
   afterRoute(c)}
 function afterRoute(c){
   const xt='';
@@ -1116,7 +1131,7 @@ function calibTrack(side,twa){
 function reroute(c,full){if(!sim)return;const leg=sim.leg,t0=sim.t,s0=sim.s,old=plan;sim.reqT=t0;sim.rw=sim.w.twd;sim.rws=sim.w.tws;
   const tail=!full&&old?old.filter(l=>l.mi>leg+1):[],part=!full&&marks.length-leg>2&&tail.length===marks.length-leg-2;
   const my=sim.rq=(sim.rq||0)+1;
-  routeAsync(leg,{...sim.pos},s0,{...sim.w},c,part?2:0).then(p=>{if(!sim||my<(sim.rqDone||0)||sim.leg!==leg)return;sim.rqDone=my;
+  routeAsync('live',leg,{...sim.pos},s0,{...sim.w},c,part?2:0).then(p=>{if(!sim||my<(sim.rqDone||0)||sim.leg!==leg)return;sim.rqDone=my;
     plan=p&&part?p.concat(tail):p;sim.routeT=t0;sim.step=Math.max(1,1+Math.floor((sim.t-t0)/DT));sim.reroutes++;if(!$('race').hidden)draw()})}
 function toast(html,ms){const t=$('rtoast');t.innerHTML=html;t.hidden=false;clearTimeout(t._t);t._t=setTimeout(()=>t.hidden=true,ms||10000)}
 function roundMark(auto){const c=cond(),m=marks[sim.leg];sim.wrongSide=false;$('rtoast').style.background='';dlog('race',`${auto?'Auto-detected':'Manual'}: rounded ${m.n} at ${fmt(sim.t)}`,'info');sim.leg++;sim.armed=false;sim.lastD=null;sim.away=0;
@@ -1170,7 +1185,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v40';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v41';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
