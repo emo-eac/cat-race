@@ -60,7 +60,7 @@ th:first-child,td:first-child{text-align:left}
 #race{touch-action:none;position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 8px 8px}
 #race[hidden]{display:none}
 /* pure black race screen: black pixels draw no power on OLED phones */#race{--bg:#000;--panel:#0a0a0a;background:#000}#race #rtiles>div{border:1px solid #1d2a30}#race #mw{background:#000!important}
-/* race chart is display only: course changes are made on the course-setting chart */#rmap #mw{pointer-events:none}#rmap.locked #rzoom{display:none}#rLock.on{background-color:var(--warn);color:#211;background-image:linear-gradient(#9a6b00,#9a6b00)}
+/* race chart: drag and pinch to look around, never edits; locked = no touch at all */#rmap.locked #mw{pointer-events:none}#rmap.locked #rzoom{display:none}#rLock.on{background-color:var(--warn);color:#211;background-image:linear-gradient(#9a6b00,#9a6b00)}
 #rzoom{position:absolute;right:10px;bottom:10px;z-index:4;display:flex;flex-direction:column;gap:10px}#rzoom button{width:60px;height:60px;min-height:60px;border-radius:14px;font:800 34px/1 Barlow,sans-serif;background:rgba(244,251,255,.92);color:#04202c;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.4);touch-action:manipulation}
 #rtoast{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:5;background:var(--go);color:#022;font:700 20px Barlow,sans-serif;border-radius:14px;padding:10px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.4)}#rtoast[hidden]{display:none}#rtoast button{background:#022;color:var(--go);min-height:40px}
 #rbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
@@ -587,9 +587,10 @@ mw.addEventListener('pointerup',endDrag,true);mw.addEventListener('pointercancel
 // pinch to zoom and drag to pan the wire chart; Fit course resets it
 {const pts=new Map();let last=null;
   const st2=()=>{const a=[...pts.values()];if(a.length===1)return{x:a[0].x,y:a[0].y,d:0};const [p,q]=a;return{x:(p.x+q.x)/2,y:(p.y+q.y)/2,d:Math.hypot(p.x-q.x,p.y-q.y)}};
-  mw.addEventListener('pointerdown',e=>{if(!wireOn||mapOn||building||!view||e.target.closest('button'))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});last={...st2(),n:pts.size};try{mw.setPointerCapture(e.pointerId)}catch(_){}});
+  mw.addEventListener('pointerdown',e=>{if(!wireOn||mapOn||building||!view||chartLocked||e.target.closest('button'))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});last={...st2(),n:pts.size};try{mw.setPointerCapture(e.pointerId)}catch(_){}});
   mw.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!view)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const n=st2(),r=mw.getBoundingClientRect();
-    if(last&&pts.size===last.n){view.ox+=n.x-last.x;view.oy+=n.y-last.y;
+    // race chart (unlocked): drag pans, pinch zooms about the fingers; it never edits the course. Locked: no touch at all
+    if(last&&pts.size===last.n&&!chartLocked){view.ox+=n.x-last.x;view.oy+=n.y-last.y;
       if(pts.size>1&&last.d>0){const f=Math.max(0.2,Math.min(5,n.d/last.d)),cx=n.x-r.left,cy=n.y-r.top;view.k*=f;view.ox=cx-(cx-view.ox)*f;view.oy=cy-(cy-view.oy)*f}
       view.user=true;draw()}
     last={...n,n:pts.size}});
@@ -1202,7 +1203,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v45';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v46';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
