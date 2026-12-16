@@ -853,7 +853,7 @@ $('rStart').onclick=()=>$('run').click();
 // ---------- panel switches, and locks so settings are not changed by accident while racing ----------
 // panels added in later versions start switched on, without undoing anything the user hid
 st.show={chartP:1,condP:1,polP:1,liveP:1,logP:1,...(st.show||{})};
-function applyPanels(){document.querySelectorAll('#panels button[data-p]').forEach(b=>{const on=!!st.show[b.dataset.p];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);$(b.dataset.p).classList.toggle('hide',!on)});
+function applyPanels(){document.querySelectorAll('#panels button[data-p]').forEach(b=>{const on=!!st.show[b.dataset.p];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);$(b.dataset.p).classList.toggle('hide',!on)});$('learn').classList.toggle('hide',!st.show.polP);
   const side=document.querySelector('.side');side.classList.toggle('hide',!st.show.condP&&!st.show.polP);
   requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})}
 $('panels').onclick=e=>{const p=e.target.dataset&&e.target.dataset.p;if(!p)return;st.show[p]=st.show[p]?0:1;save();applyPanels()};
@@ -1114,7 +1114,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v27';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v28';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
