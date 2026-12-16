@@ -117,7 +117,7 @@ button.lock.open{background:var(--warn);color:#211}
 <main>
 <header>
   <div id="topbar"><small id="appv"></small><button id="quit" class="lock">Hold to close app</button></div>
-  <div id="panels" aria-label="Show panels"><span class="lab">Show</span><button data-p="chartP">Chart</button><button data-p="condP">Conditions</button><button data-p="polP">Polars</button><button data-p="liveP">Instruments</button><button data-p="logP">Data log</button></div>
+  <div id="panels" aria-label="Show panels"><span class="lab">Show</span><button data-p="chartP">Chart</button><button data-p="condP">Conditions</button><button data-p="polP">Polars</button><button data-p="liveP">Instruments</button><button data-p="logP">Data log</button><button data-p="sessP">Sessions</button></div>
   <div id="lights" class="lights" aria-label="Data sources"></div>
 </header>
 
@@ -235,7 +235,10 @@ button.lock.open{background:var(--warn);color:#211}
     <button id="usePol">Use as polar</button><button id="copyPol">Copy table</button><button id="clrLog">Clear log</button>
   </div>
   <div style="overflow-x:auto"><table id="lp"></table></div>
-  <h2 style="margin-top:16px">Sessions and performance over time</h2>
+</section>
+
+<section id="sessP" style="grid-column:1/-1">
+  <h2>Sessions and performance over time</h2>
   <p class="note" style="margin:0 0 10px">Performance is each session's average speed across its cells, as a share of the best ever recorded in the same cells. A falling trend on clean days points to boat or sail wear.</p>
   <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Boat</th><th>Source</th><th>Current</th><th>Waves</th><th>Note</th><th>Cells</th><th>Performance</th></tr></thead><tbody id="sess"></tbody></table></div>
 </section>
@@ -852,7 +855,7 @@ $('rStart').onclick=()=>$('run').click();
 
 // ---------- panel switches, and locks so settings are not changed by accident while racing ----------
 // panels added in later versions start switched on, without undoing anything the user hid
-st.show={chartP:1,condP:1,polP:1,liveP:1,logP:1,...(st.show||{})};
+st.show={chartP:1,condP:1,polP:1,liveP:1,logP:1,sessP:1,...(st.show||{})};
 function applyPanels(){document.querySelectorAll('#panels button[data-p]').forEach(b=>{const on=!!st.show[b.dataset.p];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);$(b.dataset.p).classList.toggle('hide',!on)});$('learn').classList.toggle('hide',!st.show.polP);
   const side=document.querySelector('.side');side.classList.toggle('hide',!st.show.condP&&!st.show.polP);
   requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})}
@@ -1114,7 +1117,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v28';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v29';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
