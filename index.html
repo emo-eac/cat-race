@@ -370,31 +370,38 @@ function routeLeg(from,to,startSide,w,c){
   const cx=Math.sin(c.cd*D)*c.cs*KN*dt,cy=Math.cos(c.cd*D)*c.cs*KN*dt;
   // capture radius: at least the gap between neighbouring route fans (1.5° wide as seen from the leg start), so a long leg can't slip past the mark
   const legD=Math.hypot(to.x-from.x,to.y-from.y);for(const q of H)q.near=Math.max(q.v*dt*0.6,8,legD*1.5*D*0.75);
-  const nodes=[{x:from.x,y:from.y,p:-1,s:startSide,h:null}],tx=to.x,ty=to.y;
-  let front=[0];
+  // search nodes live in packed number arrays (no per-candidate objects): same maths and same order, so identical routes, far less memory churn
+  const tx=to.x,ty=to.y,nH=H.length,hV=new Float64Array(nH),hSX=new Float64Array(nH),hSY=new Float64Array(nH),hPen=new Float64Array(nH),hNear=new Float64Array(nH),hSide=new Int8Array(nH),hH=new Int16Array(nH);
+  for(let j=0;j<nH;j++){const q=H[j];hV[j]=q.v;hSX[j]=q.sx;hSY[j]=q.sy;hPen[j]=q.pen;hNear[j]=q.near;hSide[j]=q.side;hH[j]=q.h}
+  let cap=4096,NX=new Float64Array(cap),NY=new Float64Array(cap),NP=new Int32Array(cap),NS=new Int8Array(cap),NHd=new Int16Array(cap),nn=0;
+  const add=(x,y,p,s,h)=>{if(nn===cap){cap*=2;const g=(A,T)=>{const b=new T(cap);b.set(A);return b};NX=g(NX,Float64Array);NY=g(NY,Float64Array);NP=g(NP,Int32Array);NS=g(NS,Int8Array);NHd=g(NHd,Int16Array)}
+    NX[nn]=x;NY[nn]=y;NP[nn]=p;NS[nn]=s;NHd[nn]=h;return nn++};
+  add(from.x,from.y,-1,startSide,-1);
+  const BX=new Float64Array(484),BY=new Float64Array(484),BR=new Float64Array(484),BP=new Int32Array(484),BS=new Int8Array(484),BH=new Int16Array(484),BU=new Uint8Array(484),BRem=new Float64Array(484);
+  let front=new Int32Array([0]),fl=1;
   for(let step=1;step<2000;step++){
-    const bins=new Array(484);let best=null;
-    for(const fi of front){const f=nodes[fi];
-      for(const q of H){
-        let t=dt;if(f.s&&q.side!==f.s)t-=q.pen;
-        const d=t>0?q.v*t:0;
-        const nx=f.x+q.sx*d+cx,ny=f.y+q.sy*d+cy;
+    BU.fill(0);let bestP=-1,bestX=0,bestY=0,bestS=0,bestH=0,bestRem=0;
+    for(let fq=0;fq<fl;fq++){const fi=front[fq],fx=NX[fi],fy=NY[fi],fs=NS[fi];
+      for(let j=0;j<nH;j++){
+        let t=dt;if(fs&&hSide[j]!==fs)t-=hPen[j];
+        const d=t>0?hV[j]*t:0;
+        const nx=fx+hSX[j]*d+cx,ny=fy+hSY[j]*d+cy;
         // arrival: closest approach to the mark anywhere along this step, so a fast or long step can't skip past it
-        const sx0=nx-f.x,sy0=ny-f.y,l2=sx0*sx0+sy0*sy0,u=l2>0?Math.max(0,Math.min(1,((tx-f.x)*sx0+(ty-f.y)*sy0)/l2)):0,ex=tx-f.x-sx0*u,ey=ty-f.y-sy0*u,rem=Math.sqrt(ex*ex+ey*ey);
-        if(rem<q.near&&(!best||rem<best.rem))best={x:nx,y:ny,p:fi,s:q.side,h:q.h,rem};
+        const sx0=nx-fx,sy0=ny-fy,l2=sx0*sx0+sy0*sy0,u=l2>0?Math.max(0,Math.min(1,((tx-fx)*sx0+(ty-fy)*sy0)/l2)):0,ex=tx-fx-sx0*u,ey=ty-fy-sy0*u,rem=Math.sqrt(ex*ex+ey*ey);
+        if(rem<hNear[j]&&(bestP<0||rem<bestRem)){bestP=fi;bestX=nx;bestY=ny;bestS=hSide[j];bestH=hH[j];bestRem=rem}
         const dx=nx-from.x,dy=ny-from.y,b=Math.round(Math.atan2(dx,dy)/D/1.5),r=dx*dx+dy*dy;
-        const key=(b+121)*2+(q.side>0?1:0),cur=bins[key];if(!cur||r>cur.r)bins[key]={x:nx,y:ny,p:fi,s:q.side,h:q.h,r};
+        const key=(b+121)*2+(hSide[j]>0?1:0);if(!BU[key]||r>BR[key]){BU[key]=1;BX[key]=nx;BY[key]=ny;BR[key]=r;BP[key]=fi;BS[key]=hSide[j];BH[key]=hH[j]}
       }}
-    if(best){nodes.push(best);return trace(nodes,nodes.length-1,step,to,k)}
+    if(bestP>=0){const bi=add(bestX,bestY,bestP,bestS,bestH);return trace({NX,NY,NP,NS,NHd},bi,step,to,k)}
     // keep only bins that are not hopelessly far from the mark
-    const arr=bins.filter(Boolean);let minRem=Infinity;for(const n of arr){n.rem=Math.hypot(tx-n.x,ty-n.y);if(n.rem<minRem)minRem=n.rem}
-    front=[];for(const n of arr){if(n.rem<minRem+600){nodes.push(n);front.push(nodes.length-1)}}
-    if(!front.length)return null;
+    let minRem=Infinity;for(let key=0;key<484;key++)if(BU[key]){const rm=Math.hypot(tx-BX[key],ty-BY[key]);BRem[key]=rm;if(rm<minRem)minRem=rm}
+    const nf=new Int32Array(484);fl=0;for(let key=0;key<484;key++)if(BU[key]&&BRem[key]<minRem+600)nf[fl++]=add(BX[key],BY[key],BP[key],BS[key],BH[key]);
+    front=nf;if(!fl)return null;
   }
   return null;
 }
-function trace(nodes,i,steps,to,k=1){
-  let pts=[];while(i>=0){pts.push(nodes[i]);i=nodes[i].p}pts.reverse();
+function trace(N,i,steps,to,k=1){
+  let pts=[];while(i>=0){pts.push({x:N.NX[i],y:N.NY[i],p:N.NP[i],s:N.NS[i],h:N.NHd[i]<0?null:N.NHd[i]});i=N.NP[i]}pts.reverse();
   pts[pts.length-1]={...pts[pts.length-1],x:to.x,y:to.y};
   if(k>1){const f=[pts[0]];for(let j=1;j<pts.length;j++){const a=pts[j-1],b=pts[j];for(let n=1;n<=k;n++)f.push(n===k?b:{x:a.x+(b.x-a.x)*n/k,y:a.y+(b.y-a.y)*n/k,s:b.s,h:b.h})}pts=f}
   return{pts,time:steps*DT*k};
@@ -427,7 +434,7 @@ function rwStart(){try{RW=new Worker(URL.createObjectURL(new Blob([[`const D=${D
     rwWait.delete(m.id);if(m.err){dlog('race','Routing error: '+m.err,'bad');routeMsg='Routing error: '+m.err}q.res(m.plan)};
   RW.onerror=e=>{const why=(e&&e.message)||'worker failed';dlog('race','Background routing failed ('+why+'): routing on the main thread','bad');try{RW.terminate()}catch(_){}RW=null;
     const w=[...rwWait.values()];rwWait.clear();w.forEach(q=>q.res(routeCourse(...q.a)))}}
-  catch(e){RW=null;dlog('race','Background routing unavailable ('+e.message+'): routing on the main thread','info')}}
+  catch(e){RW=null;const m=e.message;setTimeout(()=>dlog('race','Background routing unavailable ('+m+'): routing on the main thread','info'),0)}}
 rwStart();
 // kind 'course' = the race-screen route before the start: a newer request cancels an older one still running
 function routeAsync(kind,...a){if(!RW)return Promise.resolve(routeCourse(...a));
@@ -1201,7 +1208,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v48';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v49';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
