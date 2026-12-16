@@ -81,7 +81,7 @@ th:first-child,td:first-child{text-align:left}
 #panels button{min-height:40px;background:var(--panel);color:var(--dim)}#panels button.on{background:var(--ink);color:var(--bg)}
 .ph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.ph h2{margin:0}
 fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.55}fieldset:disabled *{cursor:not-allowed}
-button.lock{min-height:44px;background:var(--line);background-image:linear-gradient(var(--warn),var(--warn));background-repeat:no-repeat;background-size:0 100%}
+button.lock{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;min-height:44px;background:var(--line);background-image:linear-gradient(var(--warn),var(--warn));background-repeat:no-repeat;background-size:0 100%}
 button.lock.holding{color:#211;background-size:100% 100%;transition:background-size 1.5s linear}
 button.lock.open{background:var(--warn);color:#211}
 .hide{display:none!important}
@@ -405,9 +405,12 @@ const sx=p=>mapOn?map.project(toLL(p)).x:view.ox+p.x*view.k,sy=p=>mapOn?map.proj
 const pxPerM=()=>mapOn?Math.abs(map.project(toLL({x:100,y:0})).x-map.project(toLL({x:0,y:0})).x)/100:view.k;
 const lbl=(t,x,y,col)=>{ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle='rgba(2,20,28,.85)';ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y)};
 function draw(){
-  const W=cv.clientWidth,H=cv.clientHeight,dpr=devicePixelRatio||1;
-  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  if(document.hidden)return;
+  const W=cv.clientWidth,H=cv.clientHeight,dpr=Math.min(2,devicePixelRatio||1),bw=Math.round(W*dpr),bh=Math.round(H*dpr);
+  if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
   if(!view||(!mapOn&&!sim&&!building))fit();
+  // wire chart while racing: re-frame when the boat nears the edge
+  if(sim&&!mapOn&&sim.pos){const bx=sx(sim.pos),by=sy(sim.pos);if(bx<30||by<30||bx>W-30||by>H-30){fit()}}
   const c=cond(),w=sim?sim.w:c;
   // laylines into each mark: tacking laylines on beats, gybing laylines on runs, both corrected for current
   if(P){const t=targets(w.tws),cc=cond();ctx.lineWidth=2;ctx.font='600 12px Barlow,sans-serif';
@@ -439,7 +442,7 @@ function draw(){
   // wind arrow
   const ax=W-46,ay=46,wd=w.twd*D;ctx.save();ctx.translate(ax,ay);ctx.rotate(wd);ctx.strokeStyle='#f4fbff';ctx.lineWidth=3;
   const arrow=()=>{ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(0,22);ctx.moveTo(-8,12);ctx.lineTo(0,22);ctx.lineTo(8,12);ctx.stroke()};ctx.lineCap='round';ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=7;arrow();ctx.strokeStyle='#f4fbff';ctx.lineWidth=3;arrow();ctx.restore();
-  ctx.textAlign='center';lbl(Math.round((w.twd+360)%360)+'° '+w.tws.toFixed(1)+' kn',ax,ay+40,'#f4fbff');ctx.textAlign='start';
+  ctx.textAlign='center';lbl(Math.round(w.twd)%360+'° '+w.tws.toFixed(1)+' kn',ax,ay+40,'#f4fbff');ctx.textAlign='start';
   // scale
   const m100=100*pxPerM();ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(16,H-18);ctx.lineTo(16+m100,H-18);ctx.stroke();ctx.strokeStyle='#f4fbff';ctx.lineWidth=2;ctx.stroke();lbl('100 m',16,H-26,'#f4fbff');
 }
@@ -478,6 +481,11 @@ mw.addEventListener('pointermove',e=>{if(!drag)return;const r=mw.getBoundingClie
 const endDrag=()=>{if(drag){drag=null;if(mapOn)map.dragPan.enable();compute()}};
 mw.addEventListener('pointerup',endDrag,true);mw.addEventListener('pointercancel',endDrag,true);
 
+// ---------- wire chart: no map tiles while racing, just marks, buoys, laylines, route and track ----------
+let wireOn=false,wireWasMap=false;
+function wire(on){if(on===wireOn)return;wireOn=on;
+  if(on){wireWasMap=mapOn;if(mapOn){mapOn=false;$('gl').classList.add('off');$('mw').style.background='#06303f'}view=null;draw();dlog('map','Race chart: wire diagram, map paused','info')}
+  else if(wireWasMap&&map){$('gl').classList.remove('off');mapOn=true;$('mw').style.background='';map.resize();view=null;draw();dlog('map','Map back on','info')}}
 // ---------- race simulation with re-routing ----------
 function stopSim(){if(sim){if(sim.live)phoneOff();cancelAnimationFrame(sim.raf);clearInterval(sim.iv);if(sim.live)dlog('race','Live race stopped at '+fmt(sim.t),'info');sim=null;$('live').textContent='Race stopped. Route shown is for steady wind.'}}
 $('stop').onclick=()=>{if(sim)saveSession(sim.log);stopSim();compute()};
@@ -541,7 +549,7 @@ function analyse(c,h,v,vp,twa,side,heelIn){
   sim.pcts=(sim.pcts||[]).concat(pct);$('sPol').textContent=pct.toFixed(0)+'%';$('sPol').style.color=Math.round(pct)>=97?'var(--go)':Math.round(pct)<90?'var(--bad)':'';
   $('sPolL').textContent=`${(v/KN).toFixed(1)} vs ${(vp/KN).toFixed(1)} kn`;
   $('sShift').textContent=lk.split(' ')[0]==='On'?'Mean':lk;$('sShift').style.color=lift>2?'var(--go)':lift<-2?'var(--acc)':'';
-  $('sShiftL').textContent=`mean ${Math.round(mean)}°, now ${Math.round(sim.w.twd)}°${call}`;
+  $('sShiftL').textContent=`mean ${Math.round(mean)%360}°, now ${Math.round(sim.w.twd)%360}°${call}`;
   // VMG vs polar target
   const tg=targets(sim.w.tws),tv=up?tg.up:tg.dn,vmg=Math.abs(v*Math.cos(twa*D))/KN,vp2=tv[2]?vmg/tv[2]*100:0;sim.vmgs=(sim.vmgs||[]).concat(vp2);
   $('sVmg').textContent=vp2.toFixed(0)+'% ['+vmg.toFixed(1)+' vs '+tv[2].toFixed(1)+' kn]';$('sVmg').style.color=Math.round(vp2)>=97?'var(--go)':Math.round(vp2)<90?'var(--bad)':'';
@@ -591,7 +599,7 @@ function status(h,v,twa){
   if(!sim.live){const ax=-Math.sin(sim.w.twd*D)*sim.w.tws-Math.sin(h*D)*v/KN,ay=-Math.cos(sim.w.twd*D)*sim.w.tws-Math.cos(h*D)*v/KN;sim.aws=Math.hypot(ax,ay);sim.awa=adiff((Math.atan2(-ax,-ay)/D+360)%360,h)}
   $('live').innerHTML=`Race time <b>${fmt(sim.t)}</b> · wind ${Math.round(sim.w.twd)%360}° ${sim.w.tws.toFixed(1)} kn · TWA ${twa.toFixed(0)}° · ${(v/KN).toFixed(1)} kn · leg to ${marks[sim.leg].n}${nm} · re-routed ${sim.reroutes}×${sim.live?' · '+(sim.calN?`wind ${Math.round(sim.kb*100)}% Calypso`:'wind from forecast'):''}`;
 }
-function finish(msg){if(typeof phoneOff==='function')phoneOff();const t=sim.t,n=sim.reroutes;saveSession(sim.log);cancelAnimationFrame(sim.raf);clearInterval(sim.iv);dlog('race',(sim.live?'Live':'Practice')+' race finished in '+fmt(t),'info');
+function finish(msg){if(typeof phoneOff==='function')phoneOff();if($('race').hidden)setTimeout(()=>wire(false),0);const t=sim.t,n=sim.reroutes;saveSession(sim.log);cancelAnimationFrame(sim.raf);clearInterval(sim.iv);dlog('race',(sim.live?'Live':'Practice')+' race finished in '+fmt(t),'info');
   $('live').innerHTML=msg||`Finished in <b>${fmt(t)}</b> with shifting wind, re-routed ${n} times. Steady-wind estimate is ${$('sTime').textContent}.`;
   const tr=sim.track;sim={...sim,raf:0};draw();sim=null;plan=plan;}
 
@@ -683,7 +691,7 @@ function drawBuoys(){
   buoys.forEach(b=>{const p=fromLL(b.lon,b.lat),x=sx(p),y=sy(p);
     ctx.fillStyle=BCOL[b.col]||'#c9d6dc';ctx.strokeStyle='rgba(2,20,28,.9)';ctx.lineWidth=2;
     ctx.beginPath();ctx.moveTo(x,y-7);ctx.lineTo(x+6,y);ctx.lineTo(x,y+7);ctx.lineTo(x-6,y);ctx.closePath();ctx.fill();ctx.stroke();
-    if(building)lbl(b.n,x+9,y+4,'#f4fbff')});
+    if(building||(wireOn&&sim))lbl(b.n,x+9,y+4,'#c9d6dc')});
 }
 $('buoys').onclick=loadBuoys;
 // build a course: tap OpenSeaMap buoys, or tap anywhere for a race mark that is not on the chart, or drop one at the boat's GPS position
@@ -770,14 +778,14 @@ function raceTiles(){
     if(l==='Next'){const nt=sim?sim.nextTxt||'Hold':'--',[a,b]=nt.split('\u0001');return`<div><span class="lab">Next</span><span class="num">${esc(a)}${b?`<small class="br2">${esc(b.trim())}</small>`:''}</span><span class="sub" style="white-space:normal">${esc(sim&&sim.markTxt?sim.markTxt:'')}</span></div>`}
     if(l==='Wind'){const gc=$('sGust').style.color;return`<div><span class="lab">Wind</span><span class="num">${Math.round(w.twd)%360}° ${(+w.tws).toFixed(0)}<small class="br">&nbsp;kn&ensp;&ensp;[<span style="color:${gc||'inherit'}">${esc($('sGust').textContent)}</span>]</small></span><span class="sub">${esc($('sGustL').textContent)}</span></div>`}
     return`<div><span class="lab">${l}</span><span class="num" style="color:${col||'inherit'}${val.length>9&&!val.includes(' [')&&!val.includes('\u0001')?';font-size:clamp(26px,5.5vmin,72px)':''}">${val.includes('\u0001')?esc(val.split('\u0001')[0])+'<small class="br">'+esc(val.split('\u0001')[1])+'</small>':val.includes(' [')?esc(val.split(' [')[0])+'<small class="br"> ['+esc(val.split(' [')[1])+'</small>':esc(val)}</span><span class="sub${l==='Steer'?' big':''}">${esc(sb)}</span></div>`}).join('')}
-function raceUpdate(){if($('race').hidden)return;$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);$('rtiles').innerHTML=raceTiles();$('rclock').textContent=sim?fmt(sim.t):'--:--'}
+let lastTiles='';function raceUpdate(){if($('race').hidden||document.hidden)return;$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);const th=raceTiles();if(th!==lastTiles){lastTiles=th;$('rtiles').innerHTML=th}$('rclock').textContent=sim?fmt(sim.t):'--:--'}
 function setRaceMode(m){raceMode=m;st.raceMode=m;save();$('race').className=m==='chart'?'chart':'nums';
   $('rChart').classList.toggle('on',m==='chart');$('rNum').classList.toggle('on',m!=='chart');
   if(m==='chart'){if(!mwHome){mwHome=document.createComment('mw');$('mw').before(mwHome)}$('rmap').append($('mw'))}else restoreMap();
   requestAnimationFrame(()=>{if(map)map.resize();view=null;draw();raceUpdate()})}
 function restoreMap(){if(mwHome){mwHome.replaceWith($('mw'));mwHome=null}}
-$('raceOpen').onclick=async()=>{$('race').hidden=false;setRaceMode(raceMode);raceUpdate();try{await document.documentElement.requestFullscreen()}catch(e){}try{await navigator.wakeLock.request('screen')}catch(e){}};
-const closeRace=()=>{$('race').hidden=true;restoreMap();try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})};
+$('raceOpen').onclick=async()=>{wire(true);$('race').hidden=false;setRaceMode(raceMode);raceUpdate();try{await document.documentElement.requestFullscreen()}catch(e){}try{await navigator.wakeLock.request('screen')}catch(e){}};
+const closeRace=()=>{$('race').hidden=true;restoreMap();if(!(sim&&sim.live))wire(false);try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})};
 $('rChart').onclick=()=>setRaceMode('chart');$('rNum').onclick=()=>setRaceMode('nums');
 $('rStart').onclick=()=>$('run').click();
 
@@ -789,10 +797,15 @@ function applyPanels(){document.querySelectorAll('#panels button').forEach(b=>{c
   requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})}
 $('panels').onclick=e=>{const p=e.target.dataset&&e.target.dataset.p;if(!p)return;st.show[p]=st.show[p]?0:1;save();applyPanels()};
 // Exit from the race screen needs a 1.5 s press and hold, so a splash cannot drop you back into the settings
-{const b=$('raceClose');let t=null;const cancel=()=>{clearTimeout(t);t=null;b.classList.remove('holding')};
-  b.addEventListener('pointerdown',()=>{b.classList.add('holding');t=setTimeout(()=>{cancel();closeRace()},1500)});
-  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,cancel));
+// press and hold that survives Android: the pointer is captured, so a small finger slide or the browser's long-press
+// handling does not cancel it; only lifting the finger or sliding well off the button does
+function holdButton(b,ok,action){let t=null,x0=0,y0=0;const cancel=()=>{clearTimeout(t);t=null;b.classList.remove('holding')};
+  b.addEventListener('pointerdown',e=>{if(!ok())return;e.preventDefault();x0=e.clientX;y0=e.clientY;try{b.setPointerCapture(e.pointerId)}catch(_){}
+    b.classList.add('holding');t=setTimeout(()=>{cancel();action()},1500)});
+  b.addEventListener('pointermove',e=>{if(t&&Math.hypot(e.clientX-x0,e.clientY-y0)>40)cancel()});
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,cancel));
   b.addEventListener('contextmenu',e=>e.preventDefault())}
+holdButton($('raceClose'),()=>true,()=>closeRace());
 applyPanels();
 
 const ro=new ResizeObserver(()=>{if(map)map.resize();if(!sim&&!mapOn)fit();draw()});ro.observe($('mw'));
@@ -806,7 +819,7 @@ function dlog(k,txt,cls){cls=cls||'ok';const s=SRC[k];if(s){if(cls==='ok'){s.t=D
 $('logClr').onclick=()=>{$('dlog').textContent=''};
 $('lights').onclick=()=>{st.show.logP=1;save();applyPanels();$('logP').scrollIntoView({behavior:'smooth'})};$('lights').style.cursor='pointer';$('lights').title='Tap to open the data log';
 const ago=s=>s<60?Math.round(s)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h';
-function lights(){const now=Date.now();
+let lastLights='';function lights(){if(document.hidden)return;const now=Date.now();
   const h=`<span title="App clock: ticking means the app is running"><i class="ok"></i>${hhmmss(new Date())}</span>`+Object.entries(SRC).filter(([k,s])=>!s.hide).map(([k,s])=>{
     let c='',txt=s.n;
     if(s.live){const L=k==='gps'?GPS.last:CAL.last,on=k==='gps'?GPS.id!=null:!!CAL.dev;
@@ -814,7 +827,7 @@ function lights(){const now=Date.now();
       else{const a=(now-L.t)/1000;c=a<3?'ok':a<10?'old':'bad';txt+=a<3?(k==='gps'?` ±${Math.round(L.acc)} m`:` ${CAL.hz} Hz`):' '+ago(a)+' ago'}}
     else if(s.bad)c='bad';else if(s.t){const a=(now-s.t)/1000;c=k==='meteo'?(a<3600?'ok':'old'):'ok';if(k==='meteo')txt+=' '+ago(a)+' ago'}
     return`<span><i class="${c}"></i>${esc(txt)}</span>`}).join('');
-  $('lights').innerHTML=h;$('rlights').innerHTML=h}
+  if(h!==lastLights){lastLights=h;$('lights').innerHTML=h;$('rlights').innerHTML=h}}
 
 // ---------- GPS: Doppler speed and course from the phone, high accuracy ----------
 const GPS={id:null,last:null,n:0,nMin:0,want:false};
@@ -894,8 +907,13 @@ $('calBtn').onclick=calConnect;
 const PH={g:null,g0:Array.isArray(st.g0)?st.g0:null,on:false,t:0};
 const onMotion=e=>{const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;const k=0.03;
   PH.g=PH.g?[PH.g[0]+k*(a.x-PH.g[0]),PH.g[1]+k*(a.y-PH.g[1]),PH.g[2]+k*(a.z-PH.g[2])]:[a.x,a.y,a.z];PH.t=Date.now()};
-function phoneOn(){if(PH.on||!('DeviceMotionEvent' in window))return;PH.on=true;addEventListener('devicemotion',onMotion)}
-function phoneOff(){if(!PH.on)return;PH.on=false;removeEventListener('devicemotion',onMotion);PH.g=null}
+function phoneOn(){if(PH.on)return;PH.on=true;
+  if('GravitySensor' in window){try{const gs=new GravitySensor({frequency:10});
+      // 10 Hz gravity with a ~1 s filter: same smoothing as before, a sixth of the wake-ups
+      gs.addEventListener('reading',()=>{const a={x:gs.x,y:gs.y,z:gs.z},k=0.18;PH.g=PH.g?[PH.g[0]+k*(a.x-PH.g[0]),PH.g[1]+k*(a.y-PH.g[1]),PH.g[2]+k*(a.z-PH.g[2])]:[a.x,a.y,a.z];PH.t=Date.now()});
+      gs.addEventListener('error',()=>{PH.gs=null;addEventListener('devicemotion',onMotion)});gs.start();PH.gs=gs;return}catch(e){}}
+  if('DeviceMotionEvent' in window)addEventListener('devicemotion',onMotion)}
+function phoneOff(){if(!PH.on)return;PH.on=false;if(PH.gs){PH.gs.stop();PH.gs=null}removeEventListener('devicemotion',onMotion);PH.g=null}
 const nrm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l)},dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 function phoneHeel(){if(!PH.g||!PH.g0||Date.now()-PH.t>3000)return NaN;const u=nrm(PH.g0),g=nrm(PH.g);
   let ax=[0,0,1];if(Math.abs(dot(ax,u))>0.9)ax=[0,1,0];
@@ -913,7 +931,7 @@ const corrAwa=raw=>{let a=((raw+(+$('awaOff').value||0))%360+360)%360,sg=a>180?-
 // ---------- live race: GPS + Calypso, one update a second ----------
 let wakeLock=null;const keepAwake=async()=>{try{if(!wakeLock)wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>wakeLock=null)}catch(e){}};
 function runLabel(){const live=$('src').value==='live';$('run').textContent=live?'Start live race':'Run practice race with shifts';$('rStart').textContent=live?'Start race':'Practice race'}
-function startLive(){stopSim();gpsStart();keepAwake();phoneOn();const c=cond(),g=GPS.last&&Date.now()-GPS.last.t<10000?GPS.last:null;
+function startLive(){stopSim();wire(true);gpsStart();keepAwake();phoneOn();const c=cond(),g=GPS.last&&Date.now()-GPS.last.t<10000?GPS.last:null;
   const p0=g?fromLL(g.lon,g.lat):{x:marks[0].x,y:marks[0].y};
   sim={live:true,log:newSession(c),t:0,t0:Date.now(),leg:1,pos:p0,s:0,h:0,track:[p0],step:1,reroutes:0,w:{twd:c.twd,tws:c.tws},routeT:0,calN:0,kb:0,buf:[],lastMan:-99,sog:0};
   sim.log.src='Live';plan=routeCourse(1,sim.pos,0,c,c);sim.rw=c.twd;sim.rws=c.tws;sim.rp=p0;
@@ -958,7 +976,7 @@ function liveTick(){
   // re-route every 30 s if anything has moved, at once on a 4° shift; skip the work when nothing changed (saves battery, same answer)
   const sh=adiff(sim.w.twd,sim.rw),since=sim.t-sim.routeT,exp=tp?Math.hypot(tp.x-pos.x,tp.y-pos.y):99;
   if(sh>=4||(since>=30&&(sh>=1.5||Math.abs(sim.w.tws-sim.rws)>=0.7||exp>30))||since>=120)reroute(c);
-  status(h,stw,twa);draw();raceUpdate()}
+  if(document.hidden)return;status(h,stw,twa);draw();raceUpdate()}
 // calibration from tacks: compare 30 s before each tack (ending 10 s before) with 30 s after it (from 15 s after)
 // a sensor not on the centreline makes the signed AWA lopsided; upwash makes the true wind direction jump at every tack
 function calibTrack(side,twa){
@@ -978,9 +996,7 @@ function calibTrack(side,twa){
 function reroute(c){plan=routeCourse(sim.leg,sim.pos,sim.s,sim.w,c);sim.routeT=sim.t;sim.step=1;sim.reroutes++;sim.rw=sim.w.twd;sim.rws=sim.w.tws}
 function roundMark(){const c=cond(),m=marks[sim.leg];dlog('race',`Rounded ${m.n} at ${fmt(sim.t)}`,'info');sim.leg++;
   if(sim.leg>=marks.length){finish();return}reroute(c);status(sim.h,0,sim.twa||0);draw();raceUpdate()}
-{const b=$('rMark');let t=null;const cancel=()=>{clearTimeout(t);t=null;b.classList.remove('holding')};
-  b.addEventListener('pointerdown',()=>{if(!sim||!sim.live)return;b.classList.add('holding');t=setTimeout(()=>{cancel();roundMark()},1500)});
-  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,cancel));b.addEventListener('contextmenu',e=>e.preventDefault())}
+holdButton($('rMark'),()=>!!(sim&&sim.live),()=>roundMark());
 
 // one heartbeat for lights and minute summaries; slows down when nothing is live
 let beatN=0;setInterval(()=>{if(document.hidden)return;beatN++;const live=GPS.id!=null||CAL.dev;if(!live&&beatN%5)return;
