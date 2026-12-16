@@ -137,14 +137,15 @@ button.lock.open{background:var(--warn);color:#211}
     <div><div class="lab">Tacks / gybes</div><div class="num" id="sMan">--</div></div>
     <div><div class="lab">Median SOG</div><div class="num" id="sAvg">--</div><div class="lab" id="sAvgL">min / max</div></div>
   </div>
+  <!-- race readouts live on the race screen; these hidden copies feed it -->
   <div class="stats live">
-    <div><div class="lab">Speed vs polar</div><div class="num" id="sPol">--</div><div class="lab" id="sPolL">Run the race to see live numbers</div></div>
-    <div><div class="lab">Lift or knock</div><div class="num" id="sShift">--</div><div class="lab" id="sShiftL">Against the mean wind of the last shift period</div></div>
-    <div><div class="lab">Steer to target</div><div class="num" id="sSteer">--</div><div class="lab" id="sSteerL">Up = toward the wind, down = away</div></div>
-    <div><div class="lab">VMG vs target</div><div class="num" id="sVmg">--</div><div class="lab" id="sVmgL">Target angle from your polar</div></div>
-    <div><div class="lab">Last tack or gybe</div><div class="num" id="sLoss">--</div><div class="lab" id="sLossL">Metres lost vs target VMG over 20 s</div></div>
-    <div><div class="lab">Tacking angle (last tack)</div><div class="num" id="sTack">--</div><div class="lab" id="sTackL">Heading change through each tack, settled 15 s after</div></div>
-    <div><div class="lab">Hull flight</div><div class="num" id="sHeel">--</div><div class="lab" id="sHeelL">From the Calypso roll sensor; simulated here</div></div>
+    <div class="hide"><div class="lab">Speed vs polar</div><div class="num" id="sPol">--</div><div class="lab" id="sPolL">Run the race to see live numbers</div></div>
+    <div class="hide"><div class="lab">Lift or knock</div><div class="num" id="sShift">--</div><div class="lab" id="sShiftL">Against the mean wind of the last shift period</div></div>
+    <div class="hide"><div class="lab">Steer to target</div><div class="num" id="sSteer">--</div><div class="lab" id="sSteerL">Up = toward the wind, down = away</div></div>
+    <div class="hide"><div class="lab">VMG vs target</div><div class="num" id="sVmg">--</div><div class="lab" id="sVmgL">Target angle from your polar</div></div>
+    <div class="hide"><div class="lab">Last tack or gybe</div><div class="num" id="sLoss">--</div><div class="lab" id="sLossL">Metres lost vs target VMG over 20 s</div></div>
+    <div class="hide"><div class="lab">Tacking angle (last tack)</div><div class="num" id="sTack">--</div><div class="lab" id="sTackL">Heading change through each tack, settled 15 s after</div></div>
+    <div class="hide"><div class="lab">Hull flight</div><div class="num" id="sHeel">--</div><div class="lab" id="sHeelL">From the Calypso roll sensor; simulated here</div></div>
     <div><div class="lab">Wind trend</div><div class="num" id="sGust">--</div><div class="lab" id="sGustL">Now vs last minute</div></div>
   </div>
   <div class="btns">
