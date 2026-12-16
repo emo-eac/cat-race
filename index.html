@@ -492,7 +492,7 @@ function draw(){
   if(plan){ctx.lineWidth=3.5;ctx.lineCap='round';let prev=null;
     plan.forEach(l=>l.pts.forEach(p=>{if(prev){ctx.strokeStyle=p.s>0?'#ff3b3b':'#2fe08a';ctx.beginPath();ctx.moveTo(sx(prev),sy(prev));ctx.lineTo(sx(p),sy(p));ctx.stroke()}prev=p}));ctx.lineCap='butt'}
   // track
-  if(sim){ctx.strokeStyle='#3ec6ff';ctx.lineWidth=2.5;ctx.beginPath();sim.track.forEach((p,i)=>i?ctx.lineTo(sx(p),sy(p)):ctx.moveTo(sx(p),sy(p)));ctx.stroke();
+  if(sim){ctx.strokeStyle='#3ec6ff';ctx.lineWidth=3;ctx.lineCap='round';ctx.setLineDash([1,6]);ctx.beginPath();sim.track.forEach((p,i)=>i?ctx.lineTo(sx(p),sy(p)):ctx.moveTo(sx(p),sy(p)));ctx.stroke();ctx.setLineDash([]);ctx.lineCap='butt';
     const b=sim.pos,h=sim.h*D;ctx.save();ctx.translate(sx(b),sy(b));ctx.rotate(h);ctx.fillStyle='#3ec6ff';ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(7,8);ctx.lineTo(-7,8);ctx.closePath();ctx.fill();ctx.restore()}
   drawBuoys();
   // marks
@@ -1201,7 +1201,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v47';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v48';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
