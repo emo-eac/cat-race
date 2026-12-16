@@ -31,6 +31,7 @@ h2{font:600 18px/1.2 Barlow,sans-serif;margin:0 0 10px}
 #mapbar select{width:auto}#build.on{background:var(--warn);color:#211}
 #mapbar label.up{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font:600 16px Barlow,sans-serif;color:var(--ink);background:var(--line);border-radius:12px;min-height:44px;padding:6px 14px;cursor:pointer}
 #mapbar label.up input{position:absolute;opacity:0;inset:0;cursor:pointer}
+#clist{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}#clist button{min-height:40px;padding:4px 10px;font-size:15px;background:var(--bg);border:2px solid var(--line)}#clist b.p{color:var(--bad)}#clist b.s{color:var(--go)}#clist span{min-height:40px;display:inline-flex;align-items:center;padding:4px 10px;border-radius:12px;border:2px solid var(--line);color:var(--dim);font-size:15px}
 #mapmsg{font-size:13px;color:var(--dim);margin:0 0 8px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
 .stats div{background:var(--bg);border-radius:10px;padding:8px}
@@ -129,6 +130,7 @@ button.lock.open{background:var(--warn);color:#211}
     <button id="centre">Centre on course</button>
   </div>
   <p id="mapmsg"></p>
+  <div id="clist" aria-label="Course and rounding sides"></div>
   <div id="mw"><div id="gl"></div><canvas id="map"></canvas></div>
   </div>
   <!-- opening screen is for setting the course only: course estimates and live readouts are kept hidden, they feed the race screen -->
@@ -297,7 +299,8 @@ const COURSES={
   wl:[['Start',0,0],['Windward',0,1300],['Leeward',30,150],['Windward',0,1300],['Finish',-40,-40]],
   tri:[['Start',0,0],['Windward',0,1300],['Wing',-750,650],['Leeward',30,150],['Windward',0,1300],['Finish',-40,-40]]
 };
-let marks=(st.marks||COURSES.wl).map(m=>({n:m[0]??m.n,x:m[1]??m.x,y:m[2]??m.y}));
+const toMark=m=>({n:m[0]??m.n,x:m[1]??m.x,y:m[2]??m.y,r:(m[3]??m.r)==='s'?'s':'p'});
+let marks=(st.marks||COURSES.wl).map(toMark);
 
 // ---------- polars ----------
 let P=null,polSig='';
@@ -374,12 +377,22 @@ function trace(nodes,i,steps,to){
   pts[pts.length-1]={...pts[pts.length-1],x:to.x,y:to.y};
   return{pts,time:steps*DT};
 }
+// rounding point: 15 m outside the mark on the side the boat must pass, so the route goes the right way round
+// (leaving a mark to port puts the boat on the right of the mark as it turns)
+function wpt(i){const m=marks[i];if(i<=0||i>=marks.length-1)return m;const a=marks[i-1],b=marks[i+1];
+  let ix=m.x-a.x,iy=m.y-a.y,il=Math.hypot(ix,iy);if(il<1)return m;ix/=il;iy/=il;
+  let ox=b.x-m.x,oy=b.y-m.y,ol=Math.hypot(ox,oy)||1;ox/=ol;oy/=ol;
+  const port=m.r!=='s';let tx=ix+ox,ty=iy+oy;const tl=Math.hypot(tx,ty);
+  if(tl<0.2){tx=port?-iy:iy;ty=port?ix:-ix}else{tx/=tl;ty/=tl} // hairpin: travel at the apex is the incoming leg turned toward the rounding
+  const o=port?15:-15;return{x:m.x+ty*o,y:m.y-tx*o,n:m.n}}
+function renderCourse(){const el=$('clist');if(!el)return;
+  el.innerHTML=marks.map((m,i)=>i===0||i===marks.length-1?`<span>${i+1}. ${esc(m.n)}</span>`:`<button data-i="${i}" title="Tap to switch rounding side">${i+1}. ${esc(m.n)} <b class="${m.r==='s'?'s':'p'}">${m.r==='s'?'S':'P'}</b></button>`).join('')+(marks.length>2?'<span style="border:0">Tap a mark to switch Port / Starboard</span>':'')}
 function routeCourse(fromIdx,pos,side,w,c){
   const legs=[];let p=pos,s=side;
   for(let i=fromIdx;i<marks.length;i++){
-    const r=routeLeg(p,marks[i],s,w,c);if(!r)return null;
+    const tgt=wpt(i),r=routeLeg(p,tgt,s,w,c);if(!r)return null;
     r.name=marks[i-1]&&i===fromIdx&&pos!==marks[i-1]?'To '+marks[i].n:marks[i-1].n+' → '+marks[i].n;
-    legs.push(r);p=marks[i];s=r.pts[r.pts.length-1].s;
+    legs.push(r);p=tgt;s=r.pts[r.pts.length-1].s;
   }
   return legs;
 }
@@ -445,7 +458,10 @@ function draw(){
   ctx.font='600 13px Barlow,sans-serif';
   const seen=new Set();marks.forEach((m,i)=>{const key=m.x+','+m.y;if(seen.has(key))return;seen.add(key);
     ctx.fillStyle=i===0||i===marks.length-1?'#f4fbff':'#ffd23f';ctx.beginPath();ctx.arc(sx(m),sy(m),8,0,7);ctx.fill();
-    lbl(m.n,sx(m)+12,sy(m)+4,'#f4fbff')});
+    lbl(m.n,sx(m)+12,sy(m)+4,'#f4fbff');
+    const sides=[...new Set(marks.filter((q,k)=>k>0&&k<marks.length-1&&q.x===m.x&&q.y===m.y).map(q=>q.r||'p'))];
+    if(sides.length){let x=sx(m)+12+ctx.measureText(m.n).width+5;ctx.font='800 13px Barlow,sans-serif';
+      sides.forEach((r,k)=>{if(k){lbl('/',x,sy(m)+4,'#9cc3d3');x+=ctx.measureText('/').width}lbl(r==='s'?'S':'P',x,sy(m)+4,r==='s'?'#2fe08a':'#ff3b3b');x+=ctx.measureText(r==='s'?'S':'P').width});ctx.font='600 13px Barlow,sans-serif'}});
   // wind arrow
   const ax=W-46,ay=46,wd=w.twd*D;ctx.save();ctx.translate(ax,ay);ctx.rotate(wd);ctx.strokeStyle='#f4fbff';ctx.lineWidth=3;
   const arrow=()=>{ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(0,22);ctx.moveTo(-8,12);ctx.lineTo(0,22);ctx.lineTo(8,12);ctx.stroke()};ctx.lineCap='round';ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=7;arrow();ctx.strokeStyle='#f4fbff';ctx.lineWidth=3;arrow();ctx.restore();
@@ -457,7 +473,8 @@ function draw(){
 // ---------- compute & render ----------
 const fmt=s=>{s=Math.round(s);const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0')};
 function compute(){
-  ids.forEach(i=>st[i]=$(i).value);st.pols[st.boat]=$('pol').value;st.marks=marks.map(m=>[m.n,Math.round(m.x),Math.round(m.y)]);st.origin=O;save();
+  renderCourse();
+  ids.forEach(i=>st[i]=$(i).value);st.pols[st.boat]=$('pol').value;st.marks=marks.map(m=>[m.n,Math.round(m.x),Math.round(m.y),m.r||'p']);st.origin=O;save();
   try{P=parsePolar($('pol').value);$('err').textContent='';const sig=st.boat+P.twa.length+'x'+P.tws.length+P.v.flat().join();if(sig!==polSig){polSig=sig;dlog('polar',`Polar OK for ${st.boat}: ${P.twa.length} angles × ${P.tws.length} wind speeds (${P.tws[0]}–${P.tws[P.tws.length-1]} kn)`)}}
   catch(e){$('err').textContent=e.message;if(polSig!=='bad:'+e.message){polSig='bad:'+e.message;dlog('polar','Polar error: '+e.message,'bad')}return}
   const c=cond(),t=targets(c.tws);
@@ -473,8 +490,9 @@ function compute(){
 }
 let tmr;const later=()=>{clearTimeout(tmr);tmr=setTimeout(compute,250)};
 ids.forEach(i=>$(i).addEventListener('input',later));$('pol').addEventListener('input',later);
-$('wl').onclick=()=>{stopSim();marks=COURSES.wl.map(m=>({n:m[0],x:m[1],y:m[2]}));compute()};
-$('tri').onclick=()=>{stopSim();marks=COURSES.tri.map(m=>({n:m[0],x:m[1],y:m[2]}));compute()};
+$('clist').onclick=e=>{const b=e.target.closest('button[data-i]');if(!b)return;const m=marks[+b.dataset.i];m.r=m.r==='s'?'p':'s';renderCourse();if(building)draw();else{compute();if(sim&&sim.live)reroute(cond())}};
+$('wl').onclick=()=>{stopSim();marks=COURSES.wl.map(toMark);compute()};
+$('tri').onclick=()=>{stopSim();marks=COURSES.tri.map(toMark);compute()};
 
 // ---------- drag marks ----------
 let drag=null;
@@ -615,7 +633,7 @@ function status(h,v,twa){
       sim.nextTxt=(twa<90?'Tack ':'Gybe ')+fmt((i-sim.step+1)*DT)+'\u0001 to '+(l.pts[i].s>0?'port':'starboard');break}}}
   // where the mark sits relative to the bow
   {const mk=marks[sim.leg];if(mk){const brg=Math.atan2(mk.x-sim.pos.x,mk.y-sim.pos.y)/D,rb=((brg-h+540)%360)-180;
-    sim.markTxt=`${mk.n} ${Math.round(Math.hypot(mk.x-sim.pos.x,mk.y-sim.pos.y))} m · ${Math.abs(rb)<3?'dead ahead':Math.round(Math.abs(rb))+'° to '+(rb>0?'starboard':'port')}`}}
+    sim.markTxt=`${mk.n}${sim.leg<marks.length-1?(mk.r==='s'?' (S)':' (P)'):''} ${Math.round(Math.hypot(mk.x-sim.pos.x,mk.y-sim.pos.y))} m · ${Math.abs(rb)<3?'dead ahead':Math.round(Math.abs(rb))+'° to '+(rb>0?'starboard':'port')}`}}
   sim.spd=sim.live?sim.sog/KN:v/KN;sim.twa=twa;sim.spds=(sim.spds||[]).concat(sim.spd);
   // apparent wind = air velocity minus boat velocity (live races use the Calypso's measured values instead)
   if(!sim.live){const ax=-Math.sin(sim.w.twd*D)*sim.w.tws-Math.sin(h*D)*v/KN,ay=-Math.cos(sim.w.twd*D)*sim.w.tws-Math.cos(h*D)*v/KN;sim.aws=Math.hypot(ax,ay);sim.awa=adiff((Math.atan2(-ax,-ay)/D+360)%360,h)}
@@ -721,10 +739,10 @@ const buildUI=on=>{building=on;$('build').classList.toggle('on',on);$('build').t
 const buildMsg=()=>msg(marks.length?marks.length+' marks: '+marks.map(m=>m.n).join(' → ')+'. Tap Done when finished.':'Tap the map in rounding order, start first and finish last: on a buoy to use it, anywhere else for a race mark. Tap the same mark again to round it twice.');
 $('build').onclick=()=>{
   if(building){buildUI(false);
-    if(marks.length>=2){compute();msg('Course set with '+marks.length+' marks.');dlog('race','Course set: '+marks.map(m=>m.n).join(' → '),'info');fetchMeteo()}else{msg('A course needs at least two marks. Tap Build course to try again.');marks=(st.marks||COURSES.wl).map(m=>({n:m[0]??m.n,x:m[1]??m.x,y:m[2]??m.y}));compute()}draw();return}
-  stopSim();marks=[];plan=null;view=null;draw();buildUI(true);buildMsg();draw()};
-const addMark=(p,n)=>{marks.push({n:n||(marks.length?'Mark '+marks.length:'Start'),x:p.x,y:p.y});buildMsg();draw()};
-$('markUndo').onclick=()=>{marks.pop();buildMsg();draw()};
+    if(marks.length>=2){compute();msg('Course set with '+marks.length+' marks.');dlog('race','Course set: '+marks.map(m=>m.n).join(' → '),'info');fetchMeteo()}else{msg('A course needs at least two marks. Tap Build course to try again.');marks=(st.marks||COURSES.wl).map(toMark);compute()}draw();return}
+  stopSim();marks=[];plan=null;view=null;draw();buildUI(true);buildMsg();renderCourse();draw()};
+const addMark=(p,n)=>{const same=marks.find(m=>m.x===p.x&&m.y===p.y);marks.push({n:n||(marks.length?'Mark '+marks.length:'Start'),x:p.x,y:p.y,r:same?same.r:'p'});buildMsg();renderCourse();draw()};
+$('markUndo').onclick=()=>{marks.pop();buildMsg();renderCourse();draw()};
 $('markHere').onclick=()=>{const g=GPS.last;if(!g||Date.now()-g.t>10000){gpsStart();msg('Waiting for a GPS fix, then tap Mark at my position again.');return}
   addMark(fromLL(g.lon,g.lat),'GPS mark '+(marks.length+1));msg(`Dropped at your position (±${Math.round(g.acc)} m). `+marks.map(m=>m.n).join(' → '))};
 // taps: pointer events rather than click, because the map's touch handling can swallow clicks on Android
@@ -1012,8 +1030,16 @@ function liveTick(){
   {const m=marks[sim.leg],pv=marks[sim.leg-1],R=+$('mrad').value||40,d=Math.hypot(m.x-pos.x,m.y-pos.y);
    const il=Math.hypot(m.x-pv.x,m.y-pv.y)||1,past=((pos.x-m.x)*(m.x-pv.x)+(pos.y-m.y)*(m.y-pv.y))/il>0;
    if(d<R)sim.armed=true;
+   // after a wrong-side pass the boat must come back below the mark before a rounding can count
+   if(!past&&sim.wrongSide){sim.wrongSide=false;$('rtoast').hidden=true}
    sim.away=d<2*R&&sim.lastD!=null&&d>sim.lastD?(sim.away||0)+1:0;sim.lastD=d;
-   if((sim.armed&&past)||(past&&sim.away>=5)){roundMark(true);return}}
+   if(!sim.wrongSide&&((sim.armed&&past)||(past&&sim.away>=5))){
+     // right side? lateral offset from the incoming line: negative = boat on the right = mark left to port (5 m allowed for GPS)
+     const lat=((m.x-pv.x)*(pos.y-m.y)-(m.y-pv.y)*(pos.x-m.x))/il,last=sim.leg===marks.length-1,ok=last||(m.r==='s'?lat>-5:lat<5);
+     if(ok){roundMark(true);return}
+     {sim.wrongSide=true;dlog('race',`${m.n} passed on the wrong side: not counted, leave it to ${m.r==='s'?'starboard':'port'}`,'bad');
+       toast(`⚠ ${esc(m.n)}: wrong side, not rounded. Leave it to ${m.r==='s'?'starboard':'port'}`,15000);$('rtoast').style.background='var(--warn)'}
+     sim.armed=false}}
   // re-route every 30 s if anything has moved, at once on a 4° shift; skip the work when nothing changed (saves battery, same answer)
   const sh=adiff(sim.w.twd,sim.rw),since=sim.t-sim.routeT,exp=tp?Math.hypot(tp.x-pos.x,tp.y-pos.y):99;
   if(sh>=4||(since>=30&&(sh>=1.5||Math.abs(sim.w.tws-sim.rws)>=0.7||exp>30))||since>=120)reroute(c);
@@ -1036,7 +1062,7 @@ function calibTrack(side,twa){
   dlog('cal',`Tack check ${n}: wind jumped ${split.toFixed(1)}°, AWA lopsided ${off.toFixed(1)}°`,'info')}
 function reroute(c){plan=routeCourse(sim.leg,sim.pos,sim.s,sim.w,c);sim.routeT=sim.t;sim.step=1;sim.reroutes++;sim.rw=sim.w.twd;sim.rws=sim.w.tws}
 function toast(html,ms){const t=$('rtoast');t.innerHTML=html;t.hidden=false;clearTimeout(t._t);t._t=setTimeout(()=>t.hidden=true,ms||10000)}
-function roundMark(auto){const c=cond(),m=marks[sim.leg];dlog('race',`${auto?'Auto-detected':'Manual'}: rounded ${m.n} at ${fmt(sim.t)}`,'info');sim.leg++;sim.armed=false;sim.lastD=null;sim.away=0;
+function roundMark(auto){const c=cond(),m=marks[sim.leg];sim.wrongSide=false;$('rtoast').style.background='';dlog('race',`${auto?'Auto-detected':'Manual'}: rounded ${m.n} at ${fmt(sim.t)}`,'info');sim.leg++;sim.armed=false;sim.lastD=null;sim.away=0;
   if(sim.leg<marks.length)toast(`✓ Rounded ${esc(m.n)}${auto?' (GPS)':''} · next ${esc(marks[sim.leg].n)} <button id="rUndo">Undo</button>`);
   $('rtoast').onclick=e=>{if(e.target.id!=='rUndo'||!sim||!sim.live)return;sim.leg=Math.max(1,sim.leg-1);sim.armed=false;sim.lastD=null;sim.away=0;reroute(cond());dlog('race','Rounding undone, back to '+marks[sim.leg].n,'info');$('rtoast').hidden=true;status(sim.h,0,sim.twa||0);draw();raceUpdate()};
   if(sim.leg>=marks.length){finish();return}reroute(c);status(sim.h,0,sim.twa||0);draw();raceUpdate()}
@@ -1088,7 +1114,7 @@ function quitApp(){
   try{ro.disconnect();if(map)map.remove()}catch(e){}window.onerror=()=>true;addEventListener('unhandledrejection',e=>e.preventDefault());
   setTimeout(()=>{try{window.close()}catch(e){}},150)}
 holdButton($('quit'),()=>true,quitApp);
-holdButton($('markClear'),()=>building,()=>{marks=[];buildMsg();draw();msg('Course cleared. Tap the marks again in rounding order.')});
+holdButton($('markClear'),()=>building,()=>{marks=[];buildMsg();renderCourse();draw();msg('Course cleared. Tap the marks again in rounding order.')});
 runLabel();lights();
 
 setTimeout(setBase,0);
