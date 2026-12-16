@@ -207,6 +207,7 @@ button.lock.open{background:var(--warn);color:#211}
     <label>Shift period (min)<input id="per" type="number" value="6" min="1" max="30" step="0.5"></label>
     <label>Tack loss (s)<input id="tack" type="number" value="8" min="0" max="30"></label>
     <label>Gybe loss (s)<input id="gybe" type="number" value="4" min="0" max="30"></label>
+    <div id="manHint" class="note" style="grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap"></div>
     <label>Hull flying from (°)<input id="hfly" type="number" value="5" min="0" max="30"></label>
     <label>Heel alarm above (°)<input id="hmax" type="number" value="18" min="5" max="45"></label>
   </div>
@@ -292,7 +293,7 @@ const ids2=['src','hdgSrc','awaOff','mrad','upw','roll0'];
 ids2.forEach(i=>{if(st[i]!=null)$(i).value=st[i];$(i).addEventListener('change',()=>{st[i]=$(i).value;save();runLabel()})});
 st.pols=st.pols||{};st.boat=st.boat||'Dart 20';$('boat').value=st.boat;
 $('pol').value=st.pols[st.boat]||SAMPLE;
-$('boat').onchange=()=>{st.boat=$('boat').value;$('pol').value=st.pols[st.boat]||SAMPLE;compute()};
+$('boat').onchange=()=>{st.boat=$('boat').value;$('pol').value=st.pols[st.boat]||SAMPLE;manHint();compute()};
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
   let txt=await f.text();
   // drop comment lines and Expedition/ORC style headers that start with text other than the TWA row
@@ -351,6 +352,11 @@ function targets(tws){
 
 // ---------- routing (isochrones) ----------
 const DT=5;
+// measured losses from Emo's own races, offered for one-tap use (median of the last 20, at least 3 each)
+function manHint(){const el=$('manHint');if(!el)return;const b=(st.manLoss||{})[st.boat]||{Tack:[],Gybe:[]},f=k=>b[k].length>=3?median(b[k]):null,t=f('Tack'),g=f('Gybe');
+  if(t==null&&g==null){el.textContent='Tack and gybe losses are measured in each race and offered here after 3 of each.';return}
+  el.innerHTML=`Measured on ${esc(st.boat)}: tack ${t==null?'not enough yet':t.toFixed(1)+' s ('+b.Tack.length+')'}, gybe ${g==null?'not enough yet':g.toFixed(1)+' s ('+b.Gybe.length+')'} <button id="useMan" type="button">Use measured</button>`;
+  $('useMan').onclick=()=>{if(t!=null)$('tack').value=Math.round(t);if(g!=null)$('gybe').value=Math.round(g);compute();dlog('race',`Manoeuvre losses set from your races: tack ${$('tack').value} s, gybe ${$('gybe').value} s`,'info')}}
 function cond(){const g=i=>+$(i).value||0;return{twd:g('twd'),tws:g('tws'),cd:g('cd'),cs:g('cs'),amp:g('amp'),per:g('per'),tack:g('tack'),gybe:g('gybe'),hfly:g('hfly'),hmax:g('hmax')}}
 function routeLeg(from,to,startSide,w,c){
   const cx=Math.sin(c.cd*D)*c.cs*KN*DT,cy=Math.cos(c.cd*D)*c.cs*KN*DT;
@@ -629,7 +635,9 @@ function analyse(c,h,v,vp,twa,side,heelIn){
   if(sim.man&&sim.t-sim.man.t0>=20){const M=sim.man,el=sim.t-M.t0,ux=Math.sin(sim.w.twd*D)*(M.up?1:-1),uy=Math.cos(sim.w.twd*D)*(M.up?1:-1);
     const cx=Math.sin(c.cd*D)*c.cs*KN*el,cy=Math.cos(c.cd*D)*c.cs*KN*el;
     const prog=(sim.pos.x-M.p0.x-cx)*ux+(sim.pos.y-M.p0.y-cy)*uy,loss=M.tv*el-prog;
-    $('sLoss').textContent=Math.max(0,loss).toFixed(0)+' m';$('sLossL').textContent=`${M.kind} at ${fmt(M.t0)}, ${(Math.max(0,loss)/M.tv).toFixed(1)} s of target VMG`;sim.man=null}
+    $('sLoss').textContent=Math.max(0,loss).toFixed(0)+' m';$('sLossL').textContent=`${M.kind} at ${fmt(M.t0)}, ${(Math.max(0,loss)/M.tv).toFixed(1)} s of target VMG`;sim.man=null
+    // learn this boat's own tack and gybe losses from real races (seconds of target VMG lost over the 20 s after the turn)
+    if(sim.live&&M.tv>0){const secs=Math.max(0,loss)/M.tv;if(secs<=30){const ML=st.manLoss=st.manLoss||{},b=ML[st.boat]=ML[st.boat]||{Tack:[],Gybe:[]};b[M.kind]=b[M.kind].concat(+secs.toFixed(1)).slice(-20);save();manHint()}}}
   // wind trend: TWS now vs mean of last minute
   sim.gh=(sim.gh||[]).concat([[sim.t,sim.w.tws]]).filter(a=>sim.t-a[0]<=60);
   const gm=sim.gh.reduce((a,b)=>a+b[1],0)/sim.gh.length,gd=sim.w.tws-gm;
@@ -1124,7 +1132,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v34';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v35';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
@@ -1141,7 +1149,7 @@ function quitApp(){
 holdButton($('quit'),()=>true,quitApp);
 // clear the course at any time except during a live race; it drops straight into building a new one
 holdButton($('markClear'),()=>!(sim&&sim.live),()=>{if(!building)$('build').click();marks=[];plan=null;buildMsg();renderCourse();draw();msg('Course cleared. Tap the marks in rounding order, then Done.')});
-runLabel();lights();
+manHint();runLabel();lights();
 
 setTimeout(setBase,0);
 compute();
