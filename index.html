@@ -598,7 +598,7 @@ function analyse(c,h,v,vp,twa,side,heelIn){
   else{vmg=Math.abs(v*Math.cos(twa*D))/KN;tgt=tv[2]}
   const vp2=tgt?Math.max(0,vmg)/tgt*100:0;sim.vmgs=(sim.vmgs||[]).concat(vp2);
   $('sVmg').textContent=vp2.toFixed(0)+'% ['+Math.max(0,vmg).toFixed(1)+' vs '+tgt.toFixed(1)+' kn]';$('sVmg').style.color=Math.round(vp2)>=97?'var(--go)':Math.round(vp2)<90?'var(--bad)':'';
-  $('sVmgL').textContent=reach&&mk?`VMC to ${mk.n}`:'';
+  $('sVmgL').textContent='';
   // steer cue: positive diff means bear away (down), negative means head up
   // on beats and runs steer to the polar VMG angle; on reaches steer to the angle the route asks for
   const vmgLeg=Math.abs(sim.planTwa-tv[0])<8,tA=vmgLeg?tv[0]:sim.planTwa,sd=tA-twa,se=$('sSteer');
@@ -627,9 +627,9 @@ function analyse(c,h,v,vp,twa,side,heelIn){
   // heel: simulated stand-in for the Calypso roll angle, highest on a reach in breeze, spikes in gusts
   let heel=heelIn;if(heel==null){sim.hn=(sim.hn||0)*0.7+(Math.random()-.5)*3;
     heel=Math.max(0,1+15*Math.min(1.5,sim.w.tws/14)**1.4*Math.sin(Math.min(twa,150)*D)**1.5*(1+gd/4)+sim.hn)}
-  const hs=$('sHeel');if(isNaN(heel)){hs.textContent='--';hs.style.color='';$('sHeelL').textContent='Tap Set level now on Instruments (phone sensors)';}else{hs.textContent=heel.toFixed(0)+'°';
+  const hs=$('sHeel');if(isNaN(heel)){hs.textContent='--';hs.style.color='';}else{hs.textContent=heel.toFixed(0)+'°';
   hs.style.color=heel>c.hmax?'var(--acc)':heel>=c.hfly?'var(--go)':'';
-  $('sHeelL').textContent=heel>c.hmax?(up?'Too much heel: ease traveller or feather up':'Too much heel: ease main or bear away'):heel>=c.hfly?'Flying a hull':'Both hulls in: crew in or power up';}
+  }
   sim.prevSide=side;sim.prevH=h;
 }
 function status(h,v,twa){
@@ -1111,7 +1111,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v21';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v22';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
