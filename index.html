@@ -481,7 +481,9 @@ function draw(){
   const arrow=()=>{ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(0,22);ctx.moveTo(-8,12);ctx.lineTo(0,22);ctx.lineTo(8,12);ctx.stroke()};ctx.lineCap='round';ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=7;arrow();ctx.strokeStyle='#f4fbff';ctx.lineWidth=3;arrow();ctx.restore();
   ctx.textAlign='center';lbl(Math.round(w.twd)%360+'° '+w.tws.toFixed(1)+' kn',ax,ay+40,'#f4fbff');ctx.textAlign='start';
   // route status on the race chart, so a missing route is never silent
-  if(wireOn&&!sim&&routeMsg){ctx.font='600 13px Barlow,sans-serif';ctx.textAlign='left';routeMsg.split(/ · (?=polar)/).forEach((t,i)=>lbl(t,12,20+i*18,plan?'#ffb08f':'#ff6b6b'))}
+  if(wireOn&&!sim&&routeMsg){ctx.font='600 13px Barlow,sans-serif';ctx.textAlign='left';lbl(routeMsg,12,20,plan?'#ffb08f':'#ff6b6b')}
+  // wind below the polar's lowest wind speed: boat speeds are estimated (lowest curve scaled down), flagged in red
+  if(wireOn&&P&&P.tws){const ws=sim&&sim.w?+sim.w.tws:+cond().tws;if(ws>0&&ws<P.tws[0]){ctx.font='800 16px Barlow,sans-serif';ctx.textAlign='left';lbl("Est'ed Polar",12,sim?22:42,'#ff3b3b')}}
   // scale
   const m100=100*pxPerM();ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(16,H-18);ctx.lineTo(16+m100,H-18);ctx.stroke();ctx.strokeStyle='#f4fbff';ctx.lineWidth=2;ctx.stroke();lbl('100 m',16,H-26,'#f4fbff');
 }
@@ -503,13 +505,13 @@ function compute(){
   // same course, wind, current and polar as last time: reuse the route instead of working it out again
   const rsig=JSON.stringify([marks,c,polSig,$('pol').value.length]);
   plan=rsig===routeSig&&routeMemo?routeMemo:routeCourse(1,marks[0],0,c,c);routeSig=rsig;routeMemo=plan;
-  const lowW=c.tws<P.tws[0],xt=lowW?` · polar extrapolated (wind ${(+c.tws).toFixed(1)} kn below polar ${P.tws[0]} kn)`:'';
+  const xt='';
   if(!plan){const vmax=Math.max(...Array.from({length:181},(_,a)=>speed(a,c.tws))),vup=targets(c.tws).up[2];
     routeMsg=routeMsg||(c.cs>0&&vup<=c.cs?`No route: upwind VMG ${vup.toFixed(1)} kn can't beat ${(+c.cs).toFixed(1)} kn of current`+xt
       :vmax<=0?`No route: polar gives no boat speed at ${(+c.tws).toFixed(1)} kn`:`No route found at ${(+c.tws).toFixed(1)} kn`+xt);
     $('err').textContent=routeMsg;dlog('race',routeMsg,'bad');draw();return}
   {let tk=0,gy=0;plan.forEach(l=>{for(let i=2;i<l.pts.length;i++)if(l.pts[i].s!==l.pts[i-1].s){const tw=Math.abs(((l.pts[i].h-c.twd+540)%360)-180);tw<90?tk++:gy++}});
-   routeMsg=`Optimised route ${fmt(plan.reduce((a,l)=>a+l.time,0))} · ${tk} tack${tk===1?'':'s'} · ${gy} gybe${gy===1?'':'s'}`+(lowW?' · polar extrapolated (wind below polar)':'')}
+   routeMsg=`Optimised route ${fmt(plan.reduce((a,l)=>a+l.time,0))} · ${tk} tack${tk===1?'':'s'} · ${gy} gybe${gy===1?'':'s'}`}
   let T=0,Dd=0,TK=0,GY=0;const ALL=[];
   $('legRows').innerHTML=plan.map(l=>{const s=legStats(l,c);T+=l.time;Dd+=s.dist;TK+=s.tk;GY+=s.gy;ALL.push(...s.sog);
     return`<tr><td>${l.name}</td><td>${fmt(l.time)}</td><td>${Math.round(s.dist)} m</td><td>${s.tk} / ${s.gy}</td><td>${s.twa.toFixed(0)}°</td><td>${median(s.sog).toFixed(1)} kn</td><td>${s.sog.length?Math.min(...s.sog).toFixed(1)+' / '+Math.max(...s.sog).toFixed(1):'–'}</td></tr>`}).join('');
@@ -1146,7 +1148,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v38';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v39';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
