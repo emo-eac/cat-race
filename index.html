@@ -1117,7 +1117,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v29';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v30';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
@@ -1128,7 +1128,7 @@ function quitApp(){
   try{if(sim){saveSession(sim.log);if(sim.live)dlog('race','Race saved at '+fmt(sim.t),'info');stopSim()}}catch(e){}
   try{gpsStop()}catch(e){}try{if(CAL.dev){CAL.user=true;CAL.dev.gatt.disconnect();CAL.dev=null}}catch(e){}try{phoneOff()}catch(e){}
   try{wakeLock&&wakeLock.release()}catch(e){}clearInterval(beatIv);compute();save();
-  document.body.innerHTML='<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#04202c;color:#9cc3d3;font:500 18px Barlow,sans-serif;text-align:center;padding:24px"><b style="color:#f4fbff;font-size:26px">Cat Race closed</b>GPS, Calypso and sensors are off and everything is saved.<br>If this screen stays, swipe the app away from recent apps.</div>';
+  document.body.innerHTML='<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#04202c;color:#9cc3d3;font:500 18px Barlow,sans-serif;text-align:center;padding:24px"><b style="color:#f4fbff;font-size:26px">App closed</b>GPS, Calypso and sensors are off and everything is saved.<br>If this screen stays, swipe the app away from recent apps.</div>';
   try{ro.disconnect();if(map)map.remove()}catch(e){}window.onerror=()=>true;addEventListener('unhandledrejection',e=>e.preventDefault());
   setTimeout(()=>{try{window.close()}catch(e){}},150)}
 holdButton($('quit'),()=>true,quitApp);
