@@ -416,13 +416,13 @@ function median(a){if(!a.length)return 0;const b=[...a].sort((x,y)=>x-y),m=b.len
 }
 
 // ---------- drawing ----------
-const cv=$('map'),ctx=cv.getContext('2d');let view=null,plan=null,sim=null;
+const cv=$('map'),ctx=cv.getContext('2d');let view=null,plan=null,sim=null;let chartLocked=false,lockK=0; // race chart lock: zoom held at lockK
 function fit(){
   const pts=[...marks];if(!pts.length)pts.push({x:0,y:0},...buoys.map(b=>fromLL(b.lon,b.lat)));if(sim){if(sim.pos)pts.push(sim.pos)}else if(plan)plan.forEach(l=>l.pts.forEach(p=>pts.push(p)));
   let x0=Math.min(...pts.map(p=>p.x)),x1=Math.max(...pts.map(p=>p.x)),y0=Math.min(...pts.map(p=>p.y)),y1=Math.max(...pts.map(p=>p.y));
   const W=cv.clientWidth,H=cv.clientHeight,pad=40,span=Math.max(x1-x0,y1-y0,300);
-  const k=Math.min((W-2*pad)/span,(H-2*pad)/span);
-  view={k,ox:W/2-(x0+x1)/2*k,oy:H/2+(y0+y1)/2*k};
+  const k=chartLocked&&lockK?lockK:Math.min((W-2*pad)/span,(H-2*pad)/span);
+  view={user:chartLocked,k,ox:W/2-(x0+x1)/2*k,oy:H/2+(y0+y1)/2*k};
 }
 // local metres (x east, y north) around a geographic origin
 let mapOkT=0,O=st.origin||{lat:-6.75,lon:39.29},map=null,mapOn=false;
@@ -841,7 +841,6 @@ function fitTiles(){for(const d of $('rtiles').children){if(!d.offsetParent)cont
 new ResizeObserver(()=>{if($('race').hidden)return;tileBase();fitTiles()}).observe($('rtiles'));
 // chart view, landscape: as many tiles as fit at a readable size beside the chart (3 to 6)
 new ResizeObserver(()=>{const r=$('race'),h=$('rbody').clientHeight,n=matchMedia('(orientation:portrait)').matches?6:Math.max(3,Math.min(6,Math.floor(h/115)));['t3','t4','t5'].forEach(c=>r.classList.toggle(c,c==='t'+n))}).observe($('rbody'));
-let chartLocked=false;
 let lastTiles='';function raceUpdate(){if($('race').hidden||document.hidden)return;$('rFit').hidden=raceMode!=='chart'||chartLocked;$('rLock').hidden=raceMode!=='chart';$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);const th=raceTiles();if(th!==lastTiles){const first=!lastTiles;lastTiles=th;$('rtiles').innerHTML=th;if(first)tileBase();fitTiles()}$('rclock').textContent=sim?fmt(sim.t):'--:--'}
 function setRaceMode(m){raceMode=m;st.raceMode=m;save();$('race').classList.remove('chart','nums');$('race').classList.add(m==='chart'?'chart':'nums');
   $('rChart').classList.toggle('on',m==='chart');$('rNum').classList.toggle('on',m!=='chart');
@@ -852,7 +851,7 @@ $('raceOpen').onclick=async()=>{if(building)$('build').click();wire(true);$('rac
 const closeRace=()=>{$('race').hidden=true;restoreMap();if(!(sim&&sim.live))wire(false);try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})};
 $('rChart').onclick=()=>setRaceMode('chart');
 // zoom buttons: about the chart centre, x1.5 a tap; Fit course resets
-const zoomBy=f=>{if(mapOn){f>1?map.zoomIn():map.zoomOut();return}if(!view)return;const W=cv.clientWidth/2,H=cv.clientHeight/2;view.ox=W-(W-view.ox)*f;view.oy=H-(H-view.oy)*f;view.k*=f;view.user=true;draw()};
+const zoomBy=f=>{if(chartLocked)return;if(mapOn){f>1?map.zoomIn():map.zoomOut();return}if(!view)return;const W=cv.clientWidth/2,H=cv.clientHeight/2;view.ox=W-(W-view.ox)*f;view.oy=H-(H-view.oy)*f;view.k*=f;view.user=true;draw()};
 // act on finger-down, before the chart's pan/pinch handler can capture the pointer and swallow the click
 [['rZin',1.5],['rZout',1/1.5]].forEach(([id,f])=>$(id).addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();zoomBy(f)}));
 $('rFit').onclick=()=>{if(raceMode!=='chart')setRaceMode('chart');if(mapOn)centre();else{view=null;draw()}};$('rNum').onclick=()=>setRaceMode('nums');
@@ -1085,7 +1084,7 @@ function roundMark(auto){const c=cond(),m=marks[sim.leg];sim.wrongSide=false;$('
   if(sim.leg>=marks.length){finish();return}reroute(c);status(sim.h,0,sim.twa||0);draw();raceUpdate()}
 holdButton($('rMark'),()=>!!(sim&&sim.live),()=>roundMark());
 // chart lock: holding locks or unlocks; the race chart never takes touch, and while locked the zoom and Fit buttons go too; it keeps updating live
-holdButton($('rLock'),()=>true,()=>{chartLocked=!chartLocked;$('rmap').classList.toggle('locked',chartLocked);$('rLock').classList.toggle('on',chartLocked);
+holdButton($('rLock'),()=>true,()=>{chartLocked=!chartLocked;lockK=chartLocked&&view?view.k:0;if(view)view.user=chartLocked||view.user;$('rmap').classList.toggle('locked',chartLocked);$('rLock').classList.toggle('on',chartLocked);
   $('rLock').textContent=chartLocked?'🔒 Hold: unlock chart':'Hold: lock chart';dlog('race',chartLocked?'Chart locked':'Chart unlocked','info');raceUpdate()});
 
 // one heartbeat for lights and minute summaries; slows down when nothing is live
@@ -1125,7 +1124,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v33';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v34';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
