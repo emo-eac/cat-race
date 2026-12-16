@@ -59,7 +59,7 @@ th:first-child,td:first-child{text-align:left}
 #lp td,#lp th{text-align:center;padding:6px 4px;font-variant-numeric:tabular-nums}#lp td.g{color:var(--go)}#lp td.b{color:var(--acc)}#lp td.e{color:var(--line)}
 #race{touch-action:none;position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 8px 8px}
 #race[hidden]{display:none}
-#rmap.locked #mw{pointer-events:none}#rmap.locked #rzoom{display:none}#rLock.on{background-color:var(--warn);color:#211;background-image:linear-gradient(#9a6b00,#9a6b00)}
+/* race chart is display only: course changes are made on the course-setting chart */#rmap #mw{pointer-events:none}#rmap.locked #rzoom{display:none}#rLock.on{background-color:var(--warn);color:#211;background-image:linear-gradient(#9a6b00,#9a6b00)}
 #rzoom{position:absolute;right:10px;bottom:10px;z-index:4;display:flex;flex-direction:column;gap:10px}#rzoom button{width:60px;height:60px;min-height:60px;border-radius:14px;font:800 34px/1 Barlow,sans-serif;background:rgba(244,251,255,.92);color:#04202c;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.4);touch-action:manipulation}
 #rtoast{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:5;background:var(--go);color:#022;font:700 20px Barlow,sans-serif;border-radius:14px;padding:10px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.4)}#rtoast[hidden]{display:none}#rtoast button{background:#022;color:var(--go);min-height:40px}
 #rbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
@@ -512,7 +512,7 @@ $('tri').onclick=()=>{stopSim();marks=COURSES.tri.map(toMark);compute()};
 // ---------- drag marks ----------
 let drag=null;
 const mw=$('mw');
-mw.addEventListener('pointerdown',e=>{if(sim||building)return;const r=mw.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+mw.addEventListener('pointerdown',e=>{if(sim||building||wireOn)return;const r=mw.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
   const hit=marks.filter(m=>Math.hypot(sx(m)-px,sy(m)-py)<22);
   if(hit.length){const h=hit[0];drag=marks.filter(m=>m.x===h.x&&m.y===h.y);e.stopPropagation();e.preventDefault();if(mapOn)map.dragPan.disable();mw.setPointerCapture(e.pointerId)}},true);
 mw.addEventListener('pointermove',e=>{if(!drag)return;const r=mw.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
@@ -848,7 +848,7 @@ function setRaceMode(m){raceMode=m;st.raceMode=m;save();$('race').classList.remo
   if(m==='chart'){if(!mwHome){mwHome=document.createComment('mw');$('mw').before(mwHome)}$('rmap').append($('mw'))}else restoreMap();
   requestAnimationFrame(()=>{if(map)map.resize();view=null;draw();raceUpdate()})}
 function restoreMap(){if(mwHome){mwHome.replaceWith($('mw'));mwHome=null}}
-$('raceOpen').onclick=async()=>{wire(true);$('race').hidden=false;setRaceMode(raceMode);raceUpdate();try{await document.documentElement.requestFullscreen()}catch(e){}try{await navigator.wakeLock.request('screen')}catch(e){}};
+$('raceOpen').onclick=async()=>{if(building)$('build').click();wire(true);$('race').hidden=false;setRaceMode(raceMode);raceUpdate();try{await document.documentElement.requestFullscreen()}catch(e){}try{await navigator.wakeLock.request('screen')}catch(e){}};
 const closeRace=()=>{$('race').hidden=true;restoreMap();if(!(sim&&sim.live))wire(false);try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})};
 $('rChart').onclick=()=>setRaceMode('chart');
 // zoom buttons: about the chart centre, x1.5 a tap; Fit course resets
@@ -1084,7 +1084,7 @@ function roundMark(auto){const c=cond(),m=marks[sim.leg];sim.wrongSide=false;$('
   $('rtoast').onclick=e=>{if(e.target.id!=='rUndo'||!sim||!sim.live)return;sim.leg=Math.max(1,sim.leg-1);sim.armed=false;sim.lastD=null;sim.away=0;reroute(cond());dlog('race','Rounding undone, back to '+marks[sim.leg].n,'info');$('rtoast').hidden=true;status(sim.h,0,sim.twa||0);draw();raceUpdate()};
   if(sim.leg>=marks.length){finish();return}reroute(c);status(sim.h,0,sim.twa||0);draw();raceUpdate()}
 holdButton($('rMark'),()=>!!(sim&&sim.live),()=>roundMark());
-// chart lock: holding locks or unlocks; while locked the chart ignores touch (no pan, pinch, zoom or fit) but keeps updating live
+// chart lock: holding locks or unlocks; the race chart never takes touch, and while locked the zoom and Fit buttons go too; it keeps updating live
 holdButton($('rLock'),()=>true,()=>{chartLocked=!chartLocked;$('rmap').classList.toggle('locked',chartLocked);$('rLock').classList.toggle('on',chartLocked);
   $('rLock').textContent=chartLocked?'🔒 Hold: unlock chart':'Hold: lock chart';dlog('race',chartLocked?'Chart locked':'Chart unlocked','info');raceUpdate()});
 
@@ -1125,7 +1125,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v32';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v33';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
