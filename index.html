@@ -111,7 +111,7 @@ button.lock.open{background:var(--warn);color:#211}
   <div id="panels" aria-label="Show panels"><span class="lab">Show</span><button data-p="chartP">Chart</button><button data-p="condP">Conditions</button><button data-p="polP">Polars</button><button data-p="liveP">Instruments</button><button data-p="logP">Data log</button></div>
   <div id="lights" class="lights" aria-label="Data sources"></div>
   <h1>Cat Race</h1>
-  <p>Fastest route round the course from your polars, wind and current, with tack and gybe points. Load the OpenSeaMap buoys around you and tap them to build the course, or drag marks on the map. Run the race to watch it re-route as the wind shifts.</p>
+  <p>Fastest route round the course from your polars, wind and current, with tack and gybe points. Tap Build course, then tap the marks on the map in order (buoys or anywhere), or drag marks. Tap the status lights to open the data log. Run the race to watch it re-route as the wind shifts.</p>
 </header>
 
 <section>
@@ -119,7 +119,9 @@ button.lock.open{background:var(--warn);color:#211}
   <div id="mapbar">
     <select id="base" aria-label="Map"><option value="chart">Chart: OpenStreetMap + OpenSeaMap</option><option value="sat">Satellite + OpenSeaMap</option><option value="off">No map</option></select>
     <button id="buoys">Load nearby buoys</button>
-    <button id="build">Build course from buoys</button>
+    <button id="build">Build course</button>
+    <button id="markHere" hidden>Mark at my position</button>
+    <button id="markUndo" hidden>Undo last mark</button>
     <button id="centre">Centre on course</button>
   </div>
   <p id="mapmsg"></p>
@@ -405,7 +407,7 @@ const lbl=(t,x,y,col)=>{ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle='rg
 function draw(){
   const W=cv.clientWidth,H=cv.clientHeight,dpr=devicePixelRatio||1;
   cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
-  if(!view||(!mapOn&&!sim))fit();
+  if(!view||(!mapOn&&!sim&&!building))fit();
   const c=cond(),w=sim?sim.w:c;
   // laylines into each mark: tacking laylines on beats, gybing laylines on runs, both corrected for current
   if(P){const t=targets(w.tws),cc=cond();ctx.lineWidth=2;ctx.font='600 12px Barlow,sans-serif';
@@ -684,16 +686,29 @@ function drawBuoys(){
     if(building)lbl(b.n,x+9,y+4,'#f4fbff')});
 }
 $('buoys').onclick=loadBuoys;
+// build a course: tap OpenSeaMap buoys, or tap anywhere for a race mark that is not on the chart, or drop one at the boat's GPS position
+const buildUI=on=>{building=on;$('build').classList.toggle('on',on);$('build').textContent=on?'Done':'Build course';$('markHere').hidden=!on;$('markUndo').hidden=!on};
+const buildMsg=()=>msg(marks.length?marks.length+' marks: '+marks.map(m=>m.n).join(' → ')+'. Tap Done when finished.':'Tap the map in rounding order, start first and finish last: on a buoy to use it, anywhere else for a race mark. Tap the same mark again to round it twice.');
 $('build').onclick=()=>{
-  if(building){building=false;$('build').classList.remove('on');$('build').textContent='Build course from buoys';
-    if(marks.length>=2){marks[0].n=marks[0].n||'Start';compute();msg('Course set with '+marks.length+' marks.');fetchMeteo()}else msg('A course needs at least two marks.');draw();return}
-  if(!buoys.length){msg('Load nearby buoys first.');return}
-  stopSim();building=true;marks=[];plan=null;$('build').classList.add('on');$('build').textContent='Done';
-  msg('Tap buoys in rounding order, start first and finish last. Tap Done when finished.');draw();
-};
-$('mw').addEventListener('click',e=>{if(!building)return;const r=$('mw').getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
-  let best=null,bd=24;buoys.forEach(b=>{const p=fromLL(b.lon,b.lat),d=Math.hypot(sx(p)-px,sy(p)-py);if(d<bd){bd=d;best={...p,n:b.n}}});
-  if(best){marks.push({n:best.n,x:best.x,y:best.y});msg(marks.length+' marks: '+marks.map(m=>m.n).join(' → '));draw()}},true);
+  if(building){buildUI(false);
+    if(marks.length>=2){compute();msg('Course set with '+marks.length+' marks.');dlog('race','Course set: '+marks.map(m=>m.n).join(' → '),'info');fetchMeteo()}else{msg('A course needs at least two marks. Tap Build course to try again.');marks=(st.marks||COURSES.wl).map(m=>({n:m[0]??m.n,x:m[1]??m.x,y:m[2]??m.y}));compute()}draw();return}
+  stopSim();marks=[];plan=null;view=null;draw();buildUI(true);buildMsg();draw()};
+const addMark=(p,n)=>{marks.push({n:n||(marks.length?'Mark '+marks.length:'Start'),x:p.x,y:p.y});buildMsg();draw()};
+$('markUndo').onclick=()=>{marks.pop();buildMsg();draw()};
+$('markHere').onclick=()=>{const g=GPS.last;if(!g||Date.now()-g.t>10000){gpsStart();msg('Waiting for a GPS fix, then tap Mark at my position again.');return}
+  addMark(fromLL(g.lon,g.lat),'GPS mark '+(marks.length+1));msg(`Dropped at your position (±${Math.round(g.acc)} m). `+marks.map(m=>m.n).join(' → '))};
+// taps: pointer events rather than click, because the map's touch handling can swallow clicks on Android
+{let down=null;
+  $('mw').addEventListener('pointerdown',e=>{if(building)down={x:e.clientX,y:e.clientY,t:Date.now()}},true);
+  $('mw').addEventListener('pointerup',e=>{if(!building||!down)return;const d=down;down=null;
+    if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>12||Date.now()-d.t>700)return; // that was a pan, not a tap
+    const r=$('mw').getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+    // snap to a mark already in the course, then to a buoy, within a finger's width
+    let best=null,bd=36;
+    marks.forEach(m=>{const dd=Math.hypot(sx(m)-px,sy(m)-py);if(dd<bd){bd=dd;best={x:m.x,y:m.y,n:m.n}}});
+    if(!best)buoys.forEach(b=>{const p=fromLL(b.lon,b.lat),dd=Math.hypot(sx(p)-px,sy(p)-py);if(dd<bd){bd=dd;best={...p,n:b.n}}});
+    if(best){addMark(best,best.n);return}
+    const q=mapOn?(ll=>fromLL(ll.lng,ll.lat))(map.unproject([px,py])):{x:(px-view.ox)/view.k,y:(view.oy-py)/view.k};addMark(q)},true)}
 
 // ---------- Open-Meteo: three wind models side by side, plus marine current and waves at the course centre ----------
 // weights: ECMWF has the best verification record, so its two models carry half the blend
@@ -767,7 +782,8 @@ $('rChart').onclick=()=>setRaceMode('chart');$('rNum').onclick=()=>setRaceMode('
 $('rStart').onclick=()=>$('run').click();
 
 // ---------- panel switches, and locks so settings are not changed by accident while racing ----------
-st.show=st.show||{chartP:1,condP:1,polP:1};
+// panels added in later versions start switched on, without undoing anything the user hid
+st.show={chartP:1,condP:1,polP:1,liveP:1,logP:1,...(st.show||{})};
 function applyPanels(){document.querySelectorAll('#panels button').forEach(b=>{const on=!!st.show[b.dataset.p];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);$(b.dataset.p).classList.toggle('hide',!on)});
   const side=document.querySelector('.side');side.classList.toggle('hide',!st.show.condP&&!st.show.polP);
   requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})}
@@ -788,6 +804,7 @@ function dlog(k,txt,cls){cls=cls||'ok';const s=SRC[k];if(s){if(cls==='ok'){s.t=D
   const el=$('dlog'),row=document.createElement('div');row.className=cls;row.textContent=hhmmss(new Date())+'  '+(s?s.n+': ':'')+txt;
   el.prepend(row);while(el.childElementCount>200)el.lastChild.remove();lights()}
 $('logClr').onclick=()=>{$('dlog').textContent=''};
+$('lights').onclick=()=>{st.show.logP=1;save();applyPanels();$('logP').scrollIntoView({behavior:'smooth'})};$('lights').style.cursor='pointer';$('lights').title='Tap to open the data log';
 const ago=s=>s<60?Math.round(s)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h';
 function lights(){const now=Date.now();
   const h=`<span title="App clock: ticking means the app is running"><i class="ok"></i>${hhmmss(new Date())}</span>`+Object.entries(SRC).filter(([k,s])=>!s.hide).map(([k,s])=>{
