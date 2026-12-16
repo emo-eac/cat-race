@@ -131,14 +131,15 @@ button.lock.open{background:var(--warn);color:#211}
   <p id="mapmsg"></p>
   <div id="mw"><div id="gl"></div><canvas id="map"></canvas></div>
   </div>
-  <div class="stats">
+  <!-- opening screen is for setting the course only: course estimates and live readouts are kept hidden, they feed the race screen -->
+  <div class="stats hide">
     <div><div class="lab">Course time</div><div class="num" id="sTime">--</div></div>
     <div><div class="lab">Distance sailed</div><div class="num" id="sDist">--</div></div>
     <div><div class="lab">Tacks / gybes</div><div class="num" id="sMan">--</div></div>
     <div><div class="lab">Median SOG</div><div class="num" id="sAvg">--</div><div class="lab" id="sAvgL">min / max</div></div>
   </div>
   <!-- race readouts live on the race screen; these hidden copies feed it -->
-  <div class="stats live">
+  <div class="stats live hide">
     <div class="hide"><div class="lab">Speed vs polar</div><div class="num" id="sPol">--</div><div class="lab" id="sPolL">Run the race to see live numbers</div></div>
     <div class="hide"><div class="lab">Lift or knock</div><div class="num" id="sShift">--</div><div class="lab" id="sShiftL">Against the mean wind of the last shift period</div></div>
     <div class="hide"><div class="lab">Steer to target</div><div class="num" id="sSteer">--</div><div class="lab" id="sSteerL">Up = toward the wind, down = away</div></div>
@@ -155,7 +156,7 @@ button.lock.open{background:var(--warn);color:#211}
     <button id="wl">Windward-leeward</button>
     <button id="tri">Triangle</button>
   </div>
-  <div id="live">Route uses steady wind. The race run adds oscillating shifts and re-routes from where the boat is every 30 seconds, and at once on any shift of 4° or more.</div>
+  <div id="live" class="hide">Route uses steady wind. The race run adds oscillating shifts and re-routes from where the boat is every 30 seconds, and at once on any shift of 4° or more.</div>
 </section>
 
 <div class="side">
