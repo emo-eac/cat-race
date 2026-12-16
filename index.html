@@ -1126,13 +1126,18 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
   const hasCrypto=!!(window.crypto&&crypto.subtle);
   if(!hasCrypto){dlog('race','PIN needs a secure (https) address, so it is off here','info')}
   else if(localStorage.getItem(KEY))show('enter','Enter PIN');else show('set','Choose a 6-digit PIN','This PIN opens the app on this phone.');
+  // idle lock: back to the PIN after 5 minutes untouched on the course-setting screen, 1 hour on the race screen.
+  // It is only a cover: GPS, Calypso, logging and the race carry on underneath, and the PIN returns to the same screen.
+  let lastTouch=Date.now();['pointerdown','keydown'].forEach(t=>document.addEventListener(t,()=>{lastTouch=Date.now()},true));
+  setInterval(()=>{if(!hasCrypto||!$('pin').hidden||document.hidden||!localStorage.getItem(KEY))return;
+    const lim=$('race').hidden?300000:3600000;if(Date.now()-lastTouch>lim){show('enter','Enter PIN');if(sim&&sim.live)$('pinForgot').hidden=true;dlog('race','Locked after '+(lim/60000)+' min untouched','info')}},15000);
   // lock again after 30 minutes in the background, but never during a race
   let hidAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)hidAt=Date.now();else if(hidAt&&Date.now()-hidAt>1800000&&!sim)window.catLock()});
   const cp=document.createElement('button');cp.textContent='Change PIN';cp.onclick=()=>{if(localStorage.getItem(KEY)&&hasCrypto)show('verify','Enter current PIN')};$('calBtn').parentElement.append(cp)}
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v35';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v36';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
