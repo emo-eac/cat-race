@@ -237,7 +237,7 @@ button.lock.open{background:var(--warn);color:#211}
   <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Boat</th><th>Source</th><th>Current</th><th>Waves</th><th>Note</th><th>Cells</th><th>Performance</th></tr></thead><tbody id="sess"></tbody></table></div>
 </section>
 
-<section id="legs">
+<section id="legs" class="hide">
   <h2>Legs</h2>
   <div style="overflow-x:auto"><table><thead><tr><th>Leg</th><th>Time</th><th>Sailed</th><th>Tacks/gybes</th><th>Avg TWA</th><th>Median SOG</th><th>Min / max</th></tr></thead><tbody id="legRows"></tbody></table></div>
 </section>
@@ -433,7 +433,8 @@ function draw(){
   if(sim&&!mapOn&&sim.pos){const bx=sx(sim.pos),by=sy(sim.pos);if(bx<30||by<30||bx>W-30||by>H-30){if(view.user){view.ox+=W/2-bx;view.oy+=H/2-by}else fit()}}
   const c=cond(),w=sim?sim.w:c;
   // laylines into each mark: tacking laylines on beats, gybing laylines on runs, both corrected for current
-  if(P){const t=targets(w.tws),cc=cond();ctx.lineWidth=2;ctx.font='600 12px Barlow,sans-serif';
+  // laylines and the route belong to the race chart only; the course-setting chart shows just the course
+  if(P&&(wireOn||sim)){const t=targets(w.tws),cc=cond();ctx.lineWidth=2;ctx.font='600 12px Barlow,sans-serif';
     // only the current target mark: the mark being sailed to when racing, the first mark when planning
     const tgtI=sim?sim.leg:1;const seenL=new Set();marks.forEach((m,i)=>{if(i===0||i!==tgtI)return;const prev=marks[i-1],brg=Math.atan2(m.x-prev.x,m.y-prev.y)/D;
       const off=Math.abs(((brg-w.twd+540)%360)-180);
@@ -446,7 +447,7 @@ function draw(){
         // label partway along: sd>0 means wind over the port side, i.e. port tack or gybe
         const q={x:m.x-gx/gl*260,y:m.y-gy/gl*260};lbl((sd>0?'Port':'Stbd')+' layline',sx(q)+6,sy(q),'#ffd23f')})});}
   // course rhumb lines
-  ctx.strokeStyle='rgba(156,195,211,.25)';ctx.lineWidth=1;ctx.beginPath();marks.forEach((m,i)=>i?ctx.lineTo(sx(m),sy(m)):ctx.moveTo(sx(m),sy(m)));ctx.stroke();
+  ctx.strokeStyle=wireOn||sim?'rgba(156,195,211,.25)':'rgba(244,251,255,.85)';ctx.lineWidth=wireOn||sim?1:2.5;ctx.beginPath();marks.forEach((m,i)=>i?ctx.lineTo(sx(m),sy(m)):ctx.moveTo(sx(m),sy(m)));ctx.stroke();
   // plan
   if(plan){ctx.lineWidth=3;ctx.strokeStyle='#ff5a1f';ctx.beginPath();plan.forEach((l,li)=>l.pts.forEach((p,i)=>(i||li)?ctx.lineTo(sx(p),sy(p)):ctx.moveTo(sx(p),sy(p))));ctx.stroke();
     ctx.fillStyle='#fff';plan.forEach(l=>l.pts.forEach((p,i)=>{const a=l.pts[i-1];if(a&&a.s&&p.s!==a.s){ctx.beginPath();ctx.arc(sx(a),sy(a),4,0,7);ctx.fill()}}))}
@@ -480,6 +481,8 @@ function compute(){
   const c=cond(),t=targets(c.tws);
   $('targets').innerHTML=`<div><div class="lab">Upwind target</div><div class="num">${t.up[0].toFixed(0)}° · ${t.up[1].toFixed(1)} kn</div><div class="lab">VMG ${t.up[2].toFixed(1)} kn</div></div><div><div class="lab">Downwind target</div><div class="num">${t.dn[0].toFixed(0)}° · ${t.dn[1].toFixed(1)} kn</div><div class="lab">VMG ${t.dn[2].toFixed(1)} kn</div></div>`;
   if(marks.length<2){plan=null;draw();return}
+  // no routing on the course-setting screen: it runs when the race screen opens or a race starts (saves battery)
+  if(!wireOn&&!sim){plan=null;draw();renderLog();return}
   plan=routeCourse(1,marks[0],0,c,c);
   if(!plan){$('err').textContent='No route found. Check the polars cover the wind speed and angles.';draw();return}
   let T=0,Dd=0,TK=0,GY=0;const ALL=[];
@@ -519,7 +522,7 @@ mw.addEventListener('pointerup',endDrag,true);mw.addEventListener('pointercancel
   mw.addEventListener('pointerup',up);mw.addEventListener('pointercancel',up)}
 // ---------- wire chart: no map tiles while racing, just marks, buoys, laylines, route and track ----------
 let wireOn=false,wireWasMap=false;
-function wire(on){if(on===wireOn)return;wireOn=on;
+function wire(on){if(on===wireOn)return;wireOn=on;if(!sim)setTimeout(compute,0);
   if(on){wireWasMap=mapOn;if(mapOn){mapOn=false;$('gl').classList.add('off');$('mw').style.background='#06303f'}view=null;draw();dlog('map','Race chart: wire diagram, map paused','info')}
   else if(wireWasMap&&map){$('gl').classList.remove('off');mapOn=true;$('mw').style.background='';map.resize();view=null;draw();dlog('map','Map back on','info')}}
 // ---------- race simulation with re-routing ----------
@@ -1105,7 +1108,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v18';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v19';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
