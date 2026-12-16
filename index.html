@@ -516,6 +516,9 @@ function draw(){
   if(wireOn&&!sim&&routeMsg){ctx.font='600 13px Barlow,sans-serif';ctx.textAlign='left';lbl(routeMsg,12,20,plan?'#ffb08f':'#ff6b6b')}
   // wind below the polar's lowest wind speed: boat speeds are estimated (lowest curve scaled down), flagged in red
   if(wireOn&&P&&P.tws){const ws=sim&&sim.w?+sim.w.tws:+cond().tws;if(ws>0&&ws<P.tws[0]){ctx.font='800 16px Barlow,sans-serif';ctx.textAlign='left';lbl("Est'ed Polar",12,sim?22:42,'#ff3b3b')}}
+  // north arrow: the chart is always true north up
+  {const nx=26,ny=H-64;ctx.save();ctx.fillStyle='#f4fbff';ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(nx,ny-16);ctx.lineTo(nx+7,ny+4);ctx.lineTo(nx,ny);ctx.lineTo(nx-7,ny+4);ctx.closePath();ctx.stroke();ctx.fill();
+   ctx.font='800 13px Barlow,sans-serif';ctx.textAlign='center';lbl('N',nx,ny+20,'#f4fbff');ctx.restore();ctx.textAlign='left'}
   // scale
   const m100=100*pxPerM();ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(16,H-18);ctx.lineTo(16+m100,H-18);ctx.stroke();ctx.strokeStyle='#f4fbff';ctx.lineWidth=2;ctx.stroke();lbl('100 m',16,H-26,'#f4fbff');
 }
@@ -764,7 +767,7 @@ function setBase(){
   $('gl').classList.remove('off');
   let ok=false;
   if(!map){
-    try{map=new maplibregl.Map({container:'gl',style:mapStyle(base),center:toLL({x:0,y:600}),zoom:14,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false});}
+    try{map=new maplibregl.Map({container:'gl',style:mapStyle(base),center:toLL({x:0,y:600}),zoom:14,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false,bearing:0,touchPitch:false});map.touchZoomRotate.disableRotation();map.keyboard.disableRotation();}
     catch(e){mapOff('This device cannot draw the map, so the plain chart is shown.');return}
     map.touchZoomRotate.disableRotation();
     map.on('move',draw);
@@ -1193,7 +1196,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v42';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v43';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
