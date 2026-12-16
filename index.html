@@ -59,6 +59,7 @@ th:first-child,td:first-child{text-align:left}
 #lp td,#lp th{text-align:center;padding:6px 4px;font-variant-numeric:tabular-nums}#lp td.g{color:var(--go)}#lp td.b{color:var(--acc)}#lp td.e{color:var(--line)}
 #race{touch-action:none;position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 8px 8px}
 #race[hidden]{display:none}
+/* pure black race screen: black pixels draw no power on OLED phones */#race{--bg:#000;--panel:#0a0a0a;background:#000}#race #rtiles>div{border:1px solid #1d2a30}#race #mw{background:#000!important}
 /* race chart is display only: course changes are made on the course-setting chart */#rmap #mw{pointer-events:none}#rmap.locked #rzoom{display:none}#rLock.on{background-color:var(--warn);color:#211;background-image:linear-gradient(#9a6b00,#9a6b00)}
 #rzoom{position:absolute;right:10px;bottom:10px;z-index:4;display:flex;flex-direction:column;gap:10px}#rzoom button{width:60px;height:60px;min-height:60px;border-radius:14px;font:800 34px/1 Barlow,sans-serif;background:rgba(244,251,255,.92);color:#04202c;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.4);touch-action:manipulation}
 #rtoast{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:5;background:var(--go);color:#022;font:700 20px Barlow,sans-serif;border-radius:14px;padding:10px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.4)}#rtoast[hidden]{display:none}#rtoast button{background:#022;color:var(--go);min-height:40px}
@@ -400,15 +401,23 @@ function wpt(i){const m=marks[i];if(i<=0||i>=marks.length-1)return m;const a=mar
   const o=port?15:-15;return{x:m.x+ty*o,y:m.y-tx*o,n:m.n}}
 function renderCourse(){const el=$('clist');if(!el)return;
   el.innerHTML=marks.map((m,i)=>i===0||i===marks.length-1?`<span>${i+1}. ${esc(m.n)}</span>`:`<button data-i="${i}" title="Tap to switch rounding side">${i+1}. ${esc(m.n)} <b class="${m.r==='s'?'s':'p'}">${m.r==='s'?'S':'P'}</b></button>`).join('')+(marks.length>2?'<span style="border:0">Tap a mark to switch Port / Starboard</span>':'')}
-function routeCourse(fromIdx,pos,side,w,c){
+function routeCourse(fromIdx,pos,side,w,c,max){
   const legs=[];let p=pos,s=side;
-  for(let i=fromIdx;i<marks.length;i++){
-    const tgt=wpt(i),r=routeLeg(p,tgt,s,w,c);if(!r)return null;
+  for(let i=fromIdx;i<marks.length&&(!max||i<fromIdx+max);i++){
+    const tgt=wpt(i),r=routeLeg(p,tgt,s,w,c);if(!r)return null;r.mi=i;
     r.name=marks[i-1]&&i===fromIdx&&pos!==marks[i-1]?'To '+marks[i].n:marks[i-1].n+' → '+marks[i].n;
     legs.push(r);p=tgt;s=r.pts[r.pts.length-1].s;
   }
   return legs;
 }
+// routing runs in a background worker so the screen never stalls; same code, same answers; falls back to the main thread if workers fail
+let RW=null,rwId=0;const rwWait=new Map();
+try{RW=new Worker(URL.createObjectURL(new Blob([[`const D=${D},KN=${KN},DT=${DT};let P,marks;`,lerpIdx,speed,routeLeg,trace,wpt,routeCourse].map(String).join('\n')+
+  `\nonmessage=e=>{const d=e.data;P=d.P;marks=d.marks;let r=null;try{r=routeCourse(d.from,d.pos,d.side,d.w,d.c,d.max)}catch(_){}postMessage({id:d.id,plan:r})}`],{type:'text/javascript'})));
+  RW.onmessage=e=>{const q=rwWait.get(e.data.id);if(q){rwWait.delete(e.data.id);q.res(e.data.plan)}};
+  RW.onerror=()=>{RW=null;rwWait.forEach(q=>q.res(routeCourse(...q.a)));rwWait.clear();dlog('race','Background routing unavailable: routing on the main thread','info')}}catch(e){RW=null}
+function routeAsync(...a){if(!RW)return Promise.resolve(routeCourse(...a));const id=++rwId;
+  return new Promise(res=>{rwWait.set(id,{res,a});RW.postMessage({id,P,marks,from:a[0],pos:a[1],side:a[2],w:a[3],c:a[4],max:a[5]})})}
 function legStats(r,w){
   let dist=0,man=0,tk=0,gy=0,twa=0,n=0;const sog=[];
   for(let i=1;i<r.pts.length;i++){const a=r.pts[i-1],b=r.pts[i];dist+=Math.hypot(b.x-a.x,b.y-a.y);
@@ -438,7 +447,7 @@ const sx=p=>mapOn?map.project(toLL(p)).x:view.ox+p.x*view.k,sy=p=>mapOn?map.proj
 const pxPerM=()=>mapOn?Math.abs(map.project(toLL({x:100,y:0})).x-map.project(toLL({x:0,y:0})).x)/100:view.k;
 const lbl=(t,x,y,col)=>{ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle='rgba(2,20,28,.85)';ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y)};
 function draw(){
-  if(document.hidden)return;
+  if(document.hidden||(!$('race').hidden&&raceMode!=='chart'))return; // Numbers view: chart is not on screen
   const W=cv.clientWidth,H=cv.clientHeight,dpr=Math.min(2,devicePixelRatio||1),bw=Math.round(W*dpr),bh=Math.round(H*dpr);
   if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
   if(!view||(!mapOn&&!sim&&!building&&!view.user))fit();
@@ -490,8 +499,8 @@ function draw(){
 
 // ---------- compute & render ----------
 const fmt=s=>{s=Math.round(s);const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0')};
-let routeSig='',routeMemo=null,routeMsg='';
-function compute(){
+let routeSig='',routeMemo=null,routeMsg='',compN=0;
+function compute(){compN++;
   renderCourse();
   ids.forEach(i=>st[i]=$(i).value);st.pols[st.boat]=$('pol').value;st.marks=marks.map(m=>[m.n,Math.round(m.x),Math.round(m.y),m.r||'p']);st.origin=O;save();
   try{P=parsePolar($('pol').value);$('err').textContent='';const sig=st.boat+P.twa.length+'x'+P.tws.length+P.v.flat().join();if(sig!==polSig){polSig=sig;dlog('polar',`Polar OK for ${st.boat}: ${P.twa.length} angles × ${P.tws.length} wind speeds (${P.tws[0]}–${P.tws[P.tws.length-1]} kn)`)}}
@@ -504,7 +513,12 @@ function compute(){
   if(!wireOn&&!sim){plan=null;draw();renderLog();return}
   // same course, wind, current and polar as last time: reuse the route instead of working it out again
   const rsig=JSON.stringify([marks,c,polSig,$('pol').value.length]);
-  plan=rsig===routeSig&&routeMemo?routeMemo:routeCourse(1,marks[0],0,c,c);routeSig=rsig;routeMemo=plan;
+  if(sim)plan=routeCourse(1,marks[0],0,c,c);
+  else if(rsig===routeSig&&routeMemo)plan=routeMemo;
+  else{const my=compN;routeMsg='Working out the route…';plan=null;draw();
+    routeAsync(1,marks[0],0,c,c).then(p=>{if(my!==compN||sim)return;plan=p;routeSig=rsig;routeMemo=p;afterRoute(c)});return}
+  afterRoute(c)}
+function afterRoute(c){
   const xt='';
   if(!plan){const vmax=Math.max(...Array.from({length:181},(_,a)=>speed(a,c.tws))),vup=targets(c.tws).up[2];
     routeMsg=routeMsg||(c.cs>0&&vup<=c.cs?`No route: upwind VMG ${vup.toFixed(1)} kn can't beat ${(+c.cs).toFixed(1)} kn of current`+xt
@@ -522,7 +536,7 @@ let tmr;const later=()=>{clearTimeout(tmr);tmr=setTimeout(compute,250)};
 ids.forEach(i=>$(i).addEventListener('input',later));$('pol').addEventListener('input',later);
 // instant P/S toggle: flip on finger-down, update this chip only, redraw the chart; save and any re-route run after the tapping stops
 let sideT=0;$('clist').addEventListener('pointerdown',e=>{const b=e.target.closest('button[data-i]');if(!b)return;e.preventDefault();const m=marks[+b.dataset.i];m.r=m.r==='s'?'p':'s';const k=b.querySelector('b');k.className=m.r;k.textContent=m.r==='s'?'S':'P';draw();
-  clearTimeout(sideT);sideT=setTimeout(()=>{st.marks=marks.map(m=>[m.n,Math.round(m.x),Math.round(m.y),m.r||'p']);save();if(sim&&sim.live)reroute(cond());else if(wireOn)compute()},600)});
+  clearTimeout(sideT);sideT=setTimeout(()=>{st.marks=marks.map(m=>[m.n,Math.round(m.x),Math.round(m.y),m.r||'p']);save();if(sim&&sim.live)reroute(cond(),true);else if(wireOn)compute()},600)});
 $('wl').onclick=()=>{stopSim();marks=COURSES.wl.map(toMark);compute()};
 $('tri').onclick=()=>{stopSim();marks=COURSES.tri.map(toMark);compute()};
 
@@ -851,16 +865,19 @@ function raceTiles(){
     if(l==='SOG'){sb=sim&&sim.twa!=null?`AWS ${sim.aws.toFixed(1)} · TWS ${(+sim.w.tws).toFixed(1)} kn`:'';return`<div><span class="lab">SOG</span><span class="num">${esc(sp)}${sim&&sim.spds?`<small class="br2">median ${median(sim.spds).toFixed(1)} kn</small>`:''}</span><span class="sub">${esc(sb)}</span></div>`}
     if(l==='Next'){const nt=sim?sim.nextTxt||'Hold':'--',[a,b]=nt.split('\u0001');return`<div><span class="lab">Next</span><span class="num">${esc(a)}${b?`<small class="br2">${esc(b.trim())}</small>`:''}</span><span class="sub" style="white-space:normal">${esc(sim&&sim.markTxt?sim.markTxt:'')}</span></div>`}
     if(l==='Wind'){const gc=$('sGust').style.color;return`<div><span class="lab">Wind</span><span class="num">${Math.round(w.twd)%360}° ${(+w.tws).toFixed(0)}<small class="br">&nbsp;kn&ensp;&ensp;[<span style="color:${gc||'inherit'}">${esc($('sGust').textContent)}</span>]</small></span><span class="sub">${esc($('sGustL').textContent)}</span></div>`}
-    return`<div><span class="lab">${l}</span><span class="num" style="color:${col||'inherit'}${val.length>9&&!val.includes(' [')&&!val.includes('\u0001')?';font-size:2.6em':''}">${val.includes('\u0001')?esc(val.split('\u0001')[0])+'<small class="br">'+esc(val.split('\u0001')[1])+'</small>':val.includes(' [')?esc(val.split(' [')[0])+'<small class="br"> ['+esc(val.split(' [')[1])+'</small>':esc(val)}</span>${sb?`<span class="sub${l==='Steer'?' big':''}">${esc(sb)}</span>`:''}</div>`}).join('')}
+    return`<div><span class="lab">${l}</span><span class="num" style="color:${col||'inherit'}${val.length>9&&!val.includes(' [')&&!val.includes('\u0001')?';font-size:2.6em':''}">${val.includes('\u0001')?esc(val.split('\u0001')[0])+'<small class="br">'+esc(val.split('\u0001')[1])+'</small>':val.includes(' [')?esc(val.split(' [')[0])+'<small class="br"> ['+esc(val.split(' [')[1])+'</small>':esc(val)}</span>${sb?`<span class="sub${l==='Steer'?' big':''}">${esc(sb)}</span>`:''}</div>`})}
 // size the race tiles: a base size from the tile box (on resize or orientation change only), then shrink a tile as a whole if its content overflows
 function tileBase(){const t=$('rtiles').querySelector('div:not([style*="none"])');if(!t)return;const r=t.getBoundingClientRect();if(!r.height)return;
   $('rtiles').style.setProperty('--fs',Math.max(9,Math.min(40,Math.min(r.height/7.4,r.width/10.5))).toFixed(1)+'px')}
-function fitTiles(){for(const d of $('rtiles').children){if(!d.offsetParent)continue;d.style.removeProperty('--fit');
+function fitTiles(list){for(const d of list||$('rtiles').children){if(!d.offsetParent)continue;d.style.removeProperty('--fit');
   for(let k=0;k<3;k++){const f=Math.min(1,d.clientWidth/d.scrollWidth,d.clientHeight/d.scrollHeight);if(f>=0.995)break;d.style.setProperty('--fit',((+d.style.getPropertyValue('--fit')||1)*f*0.98).toFixed(3))}}}
 new ResizeObserver(()=>{if($('race').hidden)return;tileBase();fitTiles()}).observe($('rtiles'));
 // chart view, landscape: as many tiles as fit at a readable size beside the chart (3 to 6)
 new ResizeObserver(()=>{const r=$('race'),h=$('rbody').clientHeight,n=matchMedia('(orientation:portrait)').matches?6:Math.max(3,Math.min(6,Math.floor(h/115)));['t3','t4','t5'].forEach(c=>r.classList.toggle(c,c==='t'+n))}).observe($('rbody'));
-let lastTiles='';function raceUpdate(){if($('race').hidden||document.hidden)return;$('rFit').hidden=raceMode!=='chart'||chartLocked;$('rLock').hidden=raceMode!=='chart';$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);const th=raceTiles();if(th!==lastTiles){const first=!lastTiles;lastTiles=th;$('rtiles').innerHTML=th;if(first)tileBase();fitTiles()}$('rclock').textContent=sim?fmt(sim.t):'--:--'}
+let lastTiles=null;function raceUpdate(){if($('race').hidden||document.hidden)return;$('rFit').hidden=raceMode!=='chart'||chartLocked;$('rLock').hidden=raceMode!=='chart';$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);const th=raceTiles(),box=$('rtiles');
+  // only tiles whose content changed are rebuilt and re-fitted
+  if(!lastTiles||lastTiles.length!==th.length||box.children.length!==th.length){lastTiles=th;box.innerHTML=th.join('');tileBase();fitTiles()}
+  else{const ch=[];th.forEach((h,i)=>{if(h!==lastTiles[i]){const t=document.createElement('template');t.innerHTML=h;const n=t.content.firstChild;box.children[i].replaceWith(n);ch.push(n)}});lastTiles=th;if(ch.length)fitTiles(ch)}$('rclock').textContent=sim?fmt(sim.t):'--:--'}
 function setRaceMode(m){raceMode=m;st.raceMode=m;save();$('race').classList.remove('chart','nums');$('race').classList.add(m==='chart'?'chart':'nums');
   $('rChart').classList.toggle('on',m==='chart');$('rNum').classList.toggle('on',m!=='chart');
   if(m==='chart'){if(!mwHome){mwHome=document.createComment('mw');$('mw').before(mwHome)}$('rmap').append($('mw'))}else restoreMap();
@@ -1076,7 +1093,7 @@ function liveTick(){
        toast(`⚠ ${esc(m.n)}: wrong side, not rounded. Leave it to ${m.r==='s'?'starboard':'port'}`,15000);$('rtoast').style.background='var(--warn)'}
      sim.armed=false}}
   // re-route every 30 s if anything has moved, at once on a 4° shift; skip the work when nothing changed (saves battery, same answer)
-  const sh=adiff(sim.w.twd,sim.rw),since=sim.t-sim.routeT,exp=tp?Math.hypot(tp.x-pos.x,tp.y-pos.y):99;
+  const sh=adiff(sim.w.twd,sim.rw),since=sim.t-(sim.reqT??sim.routeT),exp=tp?Math.hypot(tp.x-pos.x,tp.y-pos.y):99;
   if(sh>=4||(since>=30&&(sh>=1.5||Math.abs(sim.w.tws-sim.rws)>=0.7||exp>30))||since>=120)reroute(c);
   if(document.hidden)return;status(h,stw,twa);draw();raceUpdate()}
 // calibration from tacks: compare 30 s before each tack (ending 10 s before) with 30 s after it (from 15 s after)
@@ -1095,12 +1112,17 @@ function calibTrack(side,twa){
   $('calSug').innerHTML=`Calibration from ${n} tack${n>1?'s':''}: AWA offset <b>${sim.calSug.o}°</b>, upwash correction <b>${sim.calSug.u}°</b>${n<3?' (needs 3 tacks before applying)':' <button id="calApply">Apply</button>'}`;
   if(n>=3)$('calApply').onclick=()=>{$('awaOff').value=sim.calSug.o;$('upw').value=sim.calSug.u;st.awaOff=sim.calSug.o;st.upw=sim.calSug.u;save();sim.cals=[];dlog('cal',`Calibration applied: offset ${sim.calSug.o}°, upwash ${sim.calSug.u}°`);$('calSug').textContent='Calibration applied. New suggestions build from the next tacks.'};
   dlog('cal',`Tack check ${n}: wind jumped ${split.toFixed(1)}°, AWA lopsided ${off.toFixed(1)}°`,'info')}
-function reroute(c){plan=routeCourse(sim.leg,sim.pos,sim.s,sim.w,c);sim.routeT=sim.t;sim.step=1;sim.reroutes++;sim.rw=sim.w.twd;sim.rws=sim.w.tws}
+// re-route from the boat: on the 30 s timer only the next two legs (later legs keep their plan and are redone at each rounding), the whole course ahead at roundings
+function reroute(c,full){if(!sim)return;const leg=sim.leg,t0=sim.t,s0=sim.s,old=plan;sim.reqT=t0;sim.rw=sim.w.twd;sim.rws=sim.w.tws;
+  const tail=!full&&old?old.filter(l=>l.mi>leg+1):[],part=!full&&marks.length-leg>2&&tail.length===marks.length-leg-2;
+  const my=sim.rq=(sim.rq||0)+1;
+  routeAsync(leg,{...sim.pos},s0,{...sim.w},c,part?2:0).then(p=>{if(!sim||my<(sim.rqDone||0)||sim.leg!==leg)return;sim.rqDone=my;
+    plan=p&&part?p.concat(tail):p;sim.routeT=t0;sim.step=Math.max(1,1+Math.floor((sim.t-t0)/DT));sim.reroutes++;if(!$('race').hidden)draw()})}
 function toast(html,ms){const t=$('rtoast');t.innerHTML=html;t.hidden=false;clearTimeout(t._t);t._t=setTimeout(()=>t.hidden=true,ms||10000)}
 function roundMark(auto){const c=cond(),m=marks[sim.leg];sim.wrongSide=false;$('rtoast').style.background='';dlog('race',`${auto?'Auto-detected':'Manual'}: rounded ${m.n} at ${fmt(sim.t)}`,'info');sim.leg++;sim.armed=false;sim.lastD=null;sim.away=0;
   if(sim.leg<marks.length)toast(`✓ Rounded ${esc(m.n)}${auto?' (GPS)':''} · next ${esc(marks[sim.leg].n)} <button id="rUndo">Undo</button>`);
-  $('rtoast').onclick=e=>{if(e.target.id!=='rUndo'||!sim||!sim.live)return;sim.leg=Math.max(1,sim.leg-1);sim.armed=false;sim.lastD=null;sim.away=0;reroute(cond());dlog('race','Rounding undone, back to '+marks[sim.leg].n,'info');$('rtoast').hidden=true;status(sim.h,0,sim.twa||0);draw();raceUpdate()};
-  if(sim.leg>=marks.length){finish();return}reroute(c);status(sim.h,0,sim.twa||0);draw();raceUpdate()}
+  $('rtoast').onclick=e=>{if(e.target.id!=='rUndo'||!sim||!sim.live)return;sim.leg=Math.max(1,sim.leg-1);sim.armed=false;sim.lastD=null;sim.away=0;reroute(cond(),true);dlog('race','Rounding undone, back to '+marks[sim.leg].n,'info');$('rtoast').hidden=true;status(sim.h,0,sim.twa||0);draw();raceUpdate()};
+  if(sim.leg>=marks.length){finish();return}reroute(c,true);status(sim.h,0,sim.twa||0);draw();raceUpdate()}
 holdButton($('rMark'),()=>!!(sim&&sim.live),()=>roundMark());
 // chart lock: holding locks or unlocks; the race chart never takes touch, and while locked the zoom and Fit buttons go too; it keeps updating live
 holdButton($('rLock'),()=>true,()=>{chartLocked=!chartLocked;lockK=chartLocked&&view?view.k:0;if(view)view.user=chartLocked||view.user;$('rmap').classList.toggle('locked',chartLocked);$('rLock').classList.toggle('on',chartLocked);
@@ -1148,7 +1170,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v39';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v40';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
