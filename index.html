@@ -67,17 +67,18 @@ th:first-child,td:first-child{text-align:left}
 #rbody{flex:1;display:flex;gap:8px;min-height:0}
 #rmap{flex:1;min-height:0;position:relative}#rmap #mw{aspect-ratio:auto;height:100%;max-height:none}
 #rtiles{display:grid;gap:8px;min-height:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));grid-auto-rows:1fr;flex:1}
-#rtiles div{background:var(--panel);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;min-height:0;overflow:hidden}
-#rtiles .lab{font-size:15px}#rtiles .sub.big{font-size:clamp(17px,3.2vmin,28px);color:var(--ink);font-weight:600;white-space:normal;line-height:1.2}
+/* every size inside a tile is in em of the tile's own font size, so the whole panel scales as one: base size from the tile box, then shrunk to fit if needed */
+#rtiles>div{font-size:calc(var(--fs,16px)*var(--fit,1));background:var(--panel);border-radius:14px;padding:.6em .75em;display:flex;flex-direction:column;justify-content:space-between;min-height:0;overflow:hidden}
+#rtiles .lab{font-size:.95em}#rtiles .sub.big{font-size:1.45em;color:var(--ink);font-weight:600;white-space:normal;line-height:1.2}
 #rtiles .br2,#sTack .br2{display:block;font-size:.5em;margin-top:4px}
-#rtiles .br,#sTack .br{font-size:.42em;white-space:nowrap}#rtiles .num{white-space:nowrap}#rtiles .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#rtiles .num{font-size:clamp(34px,7.5vmin,96px);line-height:1}#rtiles .sub{font-size:14px;color:var(--dim)}
+#rtiles .br,#sTack .br{font-size:.42em;white-space:nowrap}#rtiles .num{white-space:nowrap}#rtiles .sub{white-space:nowrap}#rtiles .num{font-size:3.6em;line-height:1}#rtiles .sub{font-size:.9em;color:var(--dim)}
 #race.chart #rtiles{flex:0 0 auto;width:min(36%,340px);grid-template-columns:1fr}
-#race.chart #rtiles .num{font-size:clamp(26px,5vmin,52px)}
-#race.chart #rtiles div:nth-child(n+6){display:none}#rtiles{overflow:hidden}
+#race.chart #rtiles>div:nth-child(n+7),#race.chart.t5 #rtiles>div:nth-child(n+6),#race.chart.t4 #rtiles>div:nth-child(n+5),#race.chart.t3 #rtiles>div:nth-child(n+4){display:none}
+#race.chart #rlights{display:none}#rfault{width:14px;height:14px;border-radius:50%;background:var(--bad);box-shadow:0 0 0 3px rgba(255,59,59,.3)}#rfault[hidden]{display:none}#rtiles{overflow:hidden}
 #race.nums #rmap{display:none}
 #race.nums #rtiles{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(orientation:portrait){#race.nums #rtiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(orientation:portrait){#race.chart #rbody{flex-direction:column}#race.chart #rtiles{width:auto;grid-template-columns:repeat(2,minmax(0,1fr));flex:0 0 auto}#race.chart #rtiles div:nth-child(n+5){display:none}}
+@media(orientation:portrait){#race.chart #rbody{flex-direction:column}#race.chart #rtiles{width:auto;grid-template-columns:repeat(2,minmax(0,1fr));flex:0 0 auto}#race.chart #rtiles>div:nth-child(n+5){display:none}}
 #panels{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 #panels button{min-height:40px;background:var(--panel);color:var(--dim)}#panels button.on{background:var(--ink);color:var(--bg)}
 .ph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.ph h2{margin:0}
@@ -123,6 +124,7 @@ button.lock.open{background:var(--warn);color:#211}
     <button id="build">Build course</button>
     <button id="markHere" hidden>Mark at my position</button>
     <button id="markUndo" hidden>Undo last mark</button>
+    <button id="markClear" class="lock" hidden>Hold: clear course</button>
     <button id="centre">Centre on course</button>
   </div>
   <p id="mapmsg"></p>
@@ -245,7 +247,7 @@ button.lock.open{background:var(--warn);color:#211}
 <div id="race" hidden>
   <div id="rbar">
     <div class="seg"><button id="rChart">Chart</button><button id="rNum">Numbers</button></div>
-    <span id="rclock" class="num">--:--</span>
+    <span id="rfault" hidden title="A data feed has a problem: see the Numbers view or the data log"></span><span id="rclock" class="num">--:--</span>
     <button id="rFit">Fit course</button><button id="rStart" class="main">Start race</button><button id="rMark" class="lock">Hold: mark rounded</button><button id="raceClose" class="lock">Hold to exit</button>
     <div id="rlights" class="lights"></div>
   </div>
@@ -564,9 +566,13 @@ function analyse(c,h,v,vp,twa,side,heelIn){
   $('sShift').textContent=lk.split(' ')[0]==='On'?'Mean':lk;$('sShift').style.color=lift>2?'var(--go)':lift<-2?'var(--acc)':'';
   $('sShiftL').textContent=`mean ${Math.round(mean)%360}°, now ${Math.round(sim.w.twd)%360}°${call}`;
   // VMG vs polar target
-  const tg=targets(sim.w.tws),tv=up?tg.up:tg.dn,vmg=Math.abs(v*Math.cos(twa*D))/KN,vp2=tv[2]?vmg/tv[2]*100:0;sim.vmgs=(sim.vmgs||[]).concat(vp2);
-  $('sVmg').textContent=vp2.toFixed(0)+'% ['+vmg.toFixed(1)+' vs '+tv[2].toFixed(1)+' kn]';$('sVmg').style.color=Math.round(vp2)>=97?'var(--go)':Math.round(vp2)<90?'var(--bad)':'';
-  $('sVmgL').textContent=`TWA ${twa.toFixed(0)}° vs target ${tv[0].toFixed(0)}°`;
+  // beats and runs: VMG up or down wind against the polar's best VMG; reaches: VMC, speed made good toward the mark, against the polar speed at the route's angle
+  const tg=targets(sim.w.tws),tv=up?tg.up:tg.dn,reach=sim.planTwa!=null&&Math.abs(sim.planTwa-tv[0])>=8,mk=marks[sim.leg];let vmg,tgt;
+  if(reach&&mk){const brg=Math.atan2(mk.x-sim.pos.x,mk.y-sim.pos.y)/D;vmg=v*Math.cos((h-brg)*D)/KN;tgt=speed(sim.planTwa,sim.w.tws)}
+  else{vmg=Math.abs(v*Math.cos(twa*D))/KN;tgt=tv[2]}
+  const vp2=tgt?Math.max(0,vmg)/tgt*100:0;sim.vmgs=(sim.vmgs||[]).concat(vp2);
+  $('sVmg').textContent=vp2.toFixed(0)+'% ['+Math.max(0,vmg).toFixed(1)+' vs '+tgt.toFixed(1)+' kn]';$('sVmg').style.color=Math.round(vp2)>=97?'var(--go)':Math.round(vp2)<90?'var(--bad)':'';
+  $('sVmgL').textContent=reach&&mk?`VMC to ${mk.n} · TWA ${twa.toFixed(0)}° vs route ${sim.planTwa.toFixed(0)}°`:`TWA ${twa.toFixed(0)}° vs target ${tv[0].toFixed(0)}°`;
   // steer cue: positive diff means bear away (down), negative means head up
   // on beats and runs steer to the polar VMG angle; on reaches steer to the angle the route asks for
   const vmgLeg=Math.abs(sim.planTwa-tv[0])<8,tA=vmgLeg?tv[0]:sim.planTwa,sd=tA-twa,se=$('sSteer');
@@ -708,7 +714,7 @@ function drawBuoys(){
 }
 $('buoys').onclick=loadBuoys;
 // build a course: tap OpenSeaMap buoys, or tap anywhere for a race mark that is not on the chart, or drop one at the boat's GPS position
-const buildUI=on=>{building=on;$('build').classList.toggle('on',on);$('build').textContent=on?'Done':'Build course';$('markHere').hidden=!on;$('markUndo').hidden=!on};
+const buildUI=on=>{building=on;$('build').classList.toggle('on',on);$('build').textContent=on?'Done':'Build course';$('markHere').hidden=!on;$('markUndo').hidden=!on;$('markClear').hidden=!on};
 const buildMsg=()=>msg(marks.length?marks.length+' marks: '+marks.map(m=>m.n).join(' → ')+'. Tap Done when finished.':'Tap the map in rounding order, start first and finish last: on a buoy to use it, anywhere else for a race mark. Tap the same mark again to round it twice.');
 $('build').onclick=()=>{
   if(building){buildUI(false);
@@ -790,9 +796,17 @@ function raceTiles(){
     if(l==='SOG'){sb=sim&&sim.twa!=null?`AWS ${sim.aws.toFixed(1)} · TWS ${(+sim.w.tws).toFixed(1)} kn`:'';return`<div><span class="lab">SOG</span><span class="num">${esc(sp)}${sim&&sim.spds?`<small class="br2">median ${median(sim.spds).toFixed(1)} kn</small>`:''}</span><span class="sub">${esc(sb)}</span></div>`}
     if(l==='Next'){const nt=sim?sim.nextTxt||'Hold':'--',[a,b]=nt.split('\u0001');return`<div><span class="lab">Next</span><span class="num">${esc(a)}${b?`<small class="br2">${esc(b.trim())}</small>`:''}</span><span class="sub" style="white-space:normal">${esc(sim&&sim.markTxt?sim.markTxt:'')}</span></div>`}
     if(l==='Wind'){const gc=$('sGust').style.color;return`<div><span class="lab">Wind</span><span class="num">${Math.round(w.twd)%360}° ${(+w.tws).toFixed(0)}<small class="br">&nbsp;kn&ensp;&ensp;[<span style="color:${gc||'inherit'}">${esc($('sGust').textContent)}</span>]</small></span><span class="sub">${esc($('sGustL').textContent)}</span></div>`}
-    return`<div><span class="lab">${l}</span><span class="num" style="color:${col||'inherit'}${val.length>9&&!val.includes(' [')&&!val.includes('\u0001')?';font-size:clamp(26px,5.5vmin,72px)':''}">${val.includes('\u0001')?esc(val.split('\u0001')[0])+'<small class="br">'+esc(val.split('\u0001')[1])+'</small>':val.includes(' [')?esc(val.split(' [')[0])+'<small class="br"> ['+esc(val.split(' [')[1])+'</small>':esc(val)}</span><span class="sub${l==='Steer'?' big':''}">${esc(sb)}</span></div>`}).join('')}
-let lastTiles='';function raceUpdate(){if($('race').hidden||document.hidden)return;$('rFit').hidden=raceMode!=='chart';$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);const th=raceTiles();if(th!==lastTiles){lastTiles=th;$('rtiles').innerHTML=th}$('rclock').textContent=sim?fmt(sim.t):'--:--'}
-function setRaceMode(m){raceMode=m;st.raceMode=m;save();$('race').className=m==='chart'?'chart':'nums';
+    return`<div><span class="lab">${l}</span><span class="num" style="color:${col||'inherit'}${val.length>9&&!val.includes(' [')&&!val.includes('\u0001')?';font-size:2.6em':''}">${val.includes('\u0001')?esc(val.split('\u0001')[0])+'<small class="br">'+esc(val.split('\u0001')[1])+'</small>':val.includes(' [')?esc(val.split(' [')[0])+'<small class="br"> ['+esc(val.split(' [')[1])+'</small>':esc(val)}</span><span class="sub${l==='Steer'?' big':''}">${esc(sb)}</span></div>`}).join('')}
+// size the race tiles: a base size from the tile box (on resize or orientation change only), then shrink a tile as a whole if its content overflows
+function tileBase(){const t=$('rtiles').querySelector('div:not([style*="none"])');if(!t)return;const r=t.getBoundingClientRect();if(!r.height)return;
+  $('rtiles').style.setProperty('--fs',Math.max(9,Math.min(40,Math.min(r.height/7.4,r.width/10.5))).toFixed(1)+'px')}
+function fitTiles(){for(const d of $('rtiles').children){if(!d.offsetParent)continue;d.style.removeProperty('--fit');
+  for(let k=0;k<3;k++){const f=Math.min(1,d.clientWidth/d.scrollWidth,d.clientHeight/d.scrollHeight);if(f>=0.995)break;d.style.setProperty('--fit',((+d.style.getPropertyValue('--fit')||1)*f*0.98).toFixed(3))}}}
+new ResizeObserver(()=>{if($('race').hidden)return;tileBase();fitTiles()}).observe($('rtiles'));
+// chart view, landscape: as many tiles as fit at a readable size beside the chart (3 to 6)
+new ResizeObserver(()=>{const r=$('race'),h=$('rbody').clientHeight,n=matchMedia('(orientation:portrait)').matches?6:Math.max(3,Math.min(6,Math.floor(h/115)));['t3','t4','t5'].forEach(c=>r.classList.toggle(c,c==='t'+n))}).observe($('rbody'));
+let lastTiles='';function raceUpdate(){if($('race').hidden||document.hidden)return;$('rFit').hidden=raceMode!=='chart';$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);const th=raceTiles();if(th!==lastTiles){const first=!lastTiles;lastTiles=th;$('rtiles').innerHTML=th;if(first)tileBase();fitTiles()}$('rclock').textContent=sim?fmt(sim.t):'--:--'}
+function setRaceMode(m){raceMode=m;st.raceMode=m;save();$('race').classList.remove('chart','nums');$('race').classList.add(m==='chart'?'chart':'nums');
   $('rChart').classList.toggle('on',m==='chart');$('rNum').classList.toggle('on',m!=='chart');
   if(m==='chart'){if(!mwHome){mwHome=document.createComment('mw');$('mw').before(mwHome)}$('rmap').append($('mw'))}else restoreMap();
   requestAnimationFrame(()=>{if(map)map.resize();view=null;draw();raceUpdate()})}
@@ -833,15 +847,16 @@ function dlog(k,txt,cls){cls=cls||'ok';const s=SRC[k];if(s){if(cls==='ok'){s.t=D
 $('logClr').onclick=()=>{$('dlog').textContent=''};
 $('lights').onclick=()=>{st.show.logP=1;save();applyPanels();$('logP').scrollIntoView({behavior:'smooth'})};$('lights').style.cursor='pointer';$('lights').title='Tap to open the data log';
 const ago=s=>s<60?Math.round(s)+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h';
-let lastLights='';function lights(){if(document.hidden)return;const now=Date.now();
+let lastLights='';function lights(){if(document.hidden)return;const now=Date.now();let fault=false;
   const h=`<span title="App clock: ticking means the app is running"><i class="ok"></i>${hhmmss(new Date())}</span>`+Object.entries(SRC).filter(([k,s])=>!s.hide).map(([k,s])=>{
     let c='',txt=s.n;
     if(s.live){const L=k==='gps'?GPS.last:CAL.last,on=k==='gps'?GPS.id!=null:!!CAL.dev;
       if(!on&&!L){c='';txt+=' off'}else if(!L){c=s.bad?'bad':'old';txt+=' waiting'}
-      else{const a=(now-L.t)/1000;c=a<3?'ok':a<10?'old':'bad';txt+=a<3?(k==='gps'?` ±${Math.round(L.acc)} m`:` ${CAL.hz} Hz`):' '+ago(a)+' ago'}}
+      else{const a=(now-L.t)/1000;c=a<3?'ok':a<10?'old':'bad';if(c!=='ok'&&sim&&sim.live)fault=true;txt+=a<3?(k==='gps'?` ±${Math.round(L.acc)} m`:` ${CAL.hz} Hz`):' '+ago(a)+' ago'}}
     else if(s.bad)c='bad';else if(s.t){const a=(now-s.t)/1000;c=k==='meteo'?(a<3600?'ok':'old'):'ok';if(k==='meteo')txt+=' '+ago(a)+' ago'}
     return`<span><i class="${c}"></i>${esc(txt)}</span>`}).join('');
-  if(h!==lastLights){lastLights=h;$('lights').innerHTML=h;$('rlights').innerHTML=h}}
+  if(h!==lastLights){lastLights=h;$('lights').innerHTML=h;$('rlights').innerHTML=h}
+  $('rfault').hidden=!fault}
 
 // ---------- GPS: Doppler speed and course from the phone, high accuracy ----------
 const GPS={id:null,last:null,n:0,nMin:0,want:false};
@@ -1067,6 +1082,7 @@ function quitApp(){
   try{ro.disconnect();if(map)map.remove()}catch(e){}window.onerror=()=>true;addEventListener('unhandledrejection',e=>e.preventDefault());
   setTimeout(()=>{try{window.close()}catch(e){}},150)}
 holdButton($('quit'),()=>true,quitApp);
+holdButton($('markClear'),()=>building,()=>{marks=[];buildMsg();draw();msg('Course cleared. Tap the marks again in rounding order.')});
 runLabel();lights();
 
 setTimeout(setBase,0);
