@@ -98,6 +98,7 @@ button.lock.open{background:var(--warn);color:#211}
 #dlog{max-height:260px;overflow:auto;font:500 13px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);border-radius:10px;padding:8px}
 #dlog div{white-space:pre-wrap}#dlog .ok{color:var(--go)}#dlog .bad{color:var(--bad)}#dlog .info{color:var(--dim)}
 #calRead{font-size:15px;margin:8px 0 0}
+#splash{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;align-items:center;justify-content:center;transition:opacity .5s ease}#splash svg{width:min(55vw,55vh);height:auto}#splash.out{opacity:0;pointer-events:none}
 #pin{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px}
 #pin[hidden]{display:none}
 #pin h2{font:800 30px "Barlow Condensed",sans-serif;margin:0}
@@ -111,6 +112,8 @@ button.lock.open{background:var(--warn);color:#211}
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><svg viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#ff5a1f"/><path d="M150 170 L256 250 L362 170 M150 270 L256 350 L362 270" fill="none" stroke="#fff" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<script>setTimeout(()=>{const s=document.getElementById('splash');s.classList.add('out');setTimeout(()=>s.remove(),600)},1000)</script>
 <main>
 <header>
   <div id="topbar"><small id="appv"></small><button id="quit" class="lock">Hold to close app</button></div>
@@ -1111,7 +1114,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v25';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v26';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
