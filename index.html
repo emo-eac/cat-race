@@ -126,7 +126,7 @@ button.lock.open{background:var(--warn);color:#211}
     <button id="build">Build course</button>
     <button id="markHere" hidden>Mark at my position</button>
     <button id="markUndo" hidden>Undo last mark</button>
-    <button id="markClear" class="lock" hidden>Hold: clear course</button>
+    <button id="markClear" class="lock">Hold: clear course</button>
     <button id="centre">Centre on course</button>
   </div>
   <p id="mapmsg"></p>
@@ -735,7 +735,7 @@ function drawBuoys(){
 }
 $('buoys').onclick=loadBuoys;
 // build a course: tap OpenSeaMap buoys, or tap anywhere for a race mark that is not on the chart, or drop one at the boat's GPS position
-const buildUI=on=>{building=on;$('build').classList.toggle('on',on);$('build').textContent=on?'Done':'Build course';$('markHere').hidden=!on;$('markUndo').hidden=!on;$('markClear').hidden=!on};
+const buildUI=on=>{building=on;$('build').classList.toggle('on',on);$('build').textContent=on?'Done':'Build course';$('markHere').hidden=!on;$('markUndo').hidden=!on};
 const buildMsg=()=>msg(marks.length?marks.length+' marks: '+marks.map(m=>m.n).join(' → ')+'. Tap Done when finished.':'Tap the map in rounding order, start first and finish last: on a buoy to use it, anywhere else for a race mark. Tap the same mark again to round it twice.');
 $('build').onclick=()=>{
   if(building){buildUI(false);
@@ -1105,7 +1105,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v17';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v18';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
@@ -1120,7 +1120,8 @@ function quitApp(){
   try{ro.disconnect();if(map)map.remove()}catch(e){}window.onerror=()=>true;addEventListener('unhandledrejection',e=>e.preventDefault());
   setTimeout(()=>{try{window.close()}catch(e){}},150)}
 holdButton($('quit'),()=>true,quitApp);
-holdButton($('markClear'),()=>building,()=>{marks=[];buildMsg();renderCourse();draw();msg('Course cleared. Tap the marks again in rounding order.')});
+// clear the course at any time except during a live race; it drops straight into building a new one
+holdButton($('markClear'),()=>!(sim&&sim.live),()=>{if(!building)$('build').click();marks=[];plan=null;buildMsg();renderCourse();draw();msg('Course cleared. Tap the marks in rounding order, then Done.')});
 runLabel();lights();
 
 setTimeout(setBase,0);
