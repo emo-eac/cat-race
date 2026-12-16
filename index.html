@@ -142,14 +142,14 @@ button.lock.open{background:var(--warn);color:#211}
   </div>
   <!-- race readouts live on the race screen; these hidden copies feed it -->
   <div class="stats live hide">
-    <div class="hide"><div class="lab">Speed vs polar</div><div class="num" id="sPol">--</div><div class="lab" id="sPolL">Run the race to see live numbers</div></div>
-    <div class="hide"><div class="lab">Lift or knock</div><div class="num" id="sShift">--</div><div class="lab" id="sShiftL">Against the mean wind of the last shift period</div></div>
-    <div class="hide"><div class="lab">Steer to target</div><div class="num" id="sSteer">--</div><div class="lab" id="sSteerL">Up = toward the wind, down = away</div></div>
-    <div class="hide"><div class="lab">VMG vs target</div><div class="num" id="sVmg">--</div><div class="lab" id="sVmgL">Target angle from your polar</div></div>
+    <div class="hide"><div class="lab">Speed vs polar</div><div class="num" id="sPol">--</div><div class="lab" id="sPolL"></div></div>
+    <div class="hide"><div class="lab">Lift or knock</div><div class="num" id="sShift">--</div><div class="lab" id="sShiftL"></div></div>
+    <div class="hide"><div class="lab">Steer to target</div><div class="num" id="sSteer">--</div><div class="lab" id="sSteerL"></div></div>
+    <div class="hide"><div class="lab">VMG vs target</div><div class="num" id="sVmg">--</div><div class="lab" id="sVmgL"></div></div>
     <div class="hide"><div class="lab">Last tack or gybe</div><div class="num" id="sLoss">--</div><div class="lab" id="sLossL">Metres lost vs target VMG over 20 s</div></div>
-    <div class="hide"><div class="lab">Tacking angle (last tack)</div><div class="num" id="sTack">--</div><div class="lab" id="sTackL">Heading change through each tack, settled 15 s after</div></div>
-    <div class="hide"><div class="lab">Hull flight</div><div class="num" id="sHeel">--</div><div class="lab" id="sHeelL">From the Calypso roll sensor; simulated here</div></div>
-    <div><div class="lab">Wind trend</div><div class="num" id="sGust">--</div><div class="lab" id="sGustL">Now vs last minute</div></div>
+    <div class="hide"><div class="lab">Tacking angle (last tack)</div><div class="num" id="sTack">--</div><div class="lab" id="sTackL"></div></div>
+    <div class="hide"><div class="lab">Hull flight</div><div class="num" id="sHeel">--</div><div class="lab" id="sHeelL"></div></div>
+    <div><div class="lab">Wind trend</div><div class="num" id="sGust">--</div><div class="lab" id="sGustL"></div></div>
   </div>
   <div class="btns">
     <button class="main" id="run">Run race with shifts</button>
@@ -428,7 +428,7 @@ function draw(){
   if(document.hidden)return;
   const W=cv.clientWidth,H=cv.clientHeight,dpr=Math.min(2,devicePixelRatio||1),bw=Math.round(W*dpr),bh=Math.round(H*dpr);
   if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
-  if(!view||(!mapOn&&!sim&&!building))fit();
+  if(!view||(!mapOn&&!sim&&!building&&!view.user))fit();
   // wire chart while racing: re-frame when the boat nears the edge
   if(sim&&!mapOn&&sim.pos){const bx=sx(sim.pos),by=sy(sim.pos);if(bx<30||by<30||bx>W-30||by>H-30){if(view.user){view.ox+=W/2-bx;view.oy+=H/2-by}else fit()}}
   const c=cond(),w=sim?sim.w:c;
@@ -514,7 +514,7 @@ mw.addEventListener('pointerup',endDrag,true);mw.addEventListener('pointercancel
 // pinch to zoom and drag to pan the wire chart; Fit course resets it
 {const pts=new Map();let last=null;
   const st2=()=>{const a=[...pts.values()];if(a.length===1)return{x:a[0].x,y:a[0].y,d:0};const [p,q]=a;return{x:(p.x+q.x)/2,y:(p.y+q.y)/2,d:Math.hypot(p.x-q.x,p.y-q.y)}};
-  mw.addEventListener('pointerdown',e=>{if(!wireOn||mapOn||building||!view)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});last={...st2(),n:pts.size};try{mw.setPointerCapture(e.pointerId)}catch(_){}});
+  mw.addEventListener('pointerdown',e=>{if(!wireOn||mapOn||building||!view||e.target.closest('button'))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});last={...st2(),n:pts.size};try{mw.setPointerCapture(e.pointerId)}catch(_){}});
   mw.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!view)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const n=st2(),r=mw.getBoundingClientRect();
     if(last&&pts.size===last.n){view.ox+=n.x-last.x;view.oy+=n.y-last.y;
       if(pts.size>1&&last.d>0){const f=Math.max(0.2,Math.min(5,n.d/last.d)),cx=n.x-r.left,cy=n.y-r.top;view.k*=f;view.ox=cx-(cx-view.ox)*f;view.oy=cy-(cy-view.oy)*f}
@@ -532,7 +532,7 @@ function stopSim(){if(sim){if(sim.live)phoneOff();cancelAnimationFrame(sim.raf);
 $('stop').onclick=()=>{if(sim)saveSession(sim.log);stopSim();compute()};
 $('run').onclick=()=>{if(marks.length<2||building)return;
   if(!P)return;if($('src').value==='live'){startLive();return}stopSim();const c=cond();fit();
-  $('sTack').textContent='--';$('sTackL').textContent='Heading change through each tack, settled 15 s after';
+  $('sTack').textContent='--';$('sTackL').textContent='';
   sim={log:newSession(c),t:0,leg:1,pos:{x:marks[0].x,y:marks[0].y},s:0,h:0,track:[{x:marks[0].x,y:marks[0].y}],step:0,reroutes:0,w:{...c},phase:Math.random()*6};
   plan=routeCourse(1,sim.pos,0,c,c);sim.step=1;loop();
 };
@@ -598,13 +598,13 @@ function analyse(c,h,v,vp,twa,side,heelIn){
   else{vmg=Math.abs(v*Math.cos(twa*D))/KN;tgt=tv[2]}
   const vp2=tgt?Math.max(0,vmg)/tgt*100:0;sim.vmgs=(sim.vmgs||[]).concat(vp2);
   $('sVmg').textContent=vp2.toFixed(0)+'% ['+Math.max(0,vmg).toFixed(1)+' vs '+tgt.toFixed(1)+' kn]';$('sVmg').style.color=Math.round(vp2)>=97?'var(--go)':Math.round(vp2)<90?'var(--bad)':'';
-  $('sVmgL').textContent=reach&&mk?`VMC to ${mk.n} · TWA ${twa.toFixed(0)}° vs route ${sim.planTwa.toFixed(0)}°`:`TWA ${twa.toFixed(0)}° vs target ${tv[0].toFixed(0)}°`;
+  $('sVmgL').textContent=reach&&mk?`VMC to ${mk.n}`:'';
   // steer cue: positive diff means bear away (down), negative means head up
   // on beats and runs steer to the polar VMG angle; on reaches steer to the angle the route asks for
   const vmgLeg=Math.abs(sim.planTwa-tv[0])<8,tA=vmgLeg?tv[0]:sim.planTwa,sd=tA-twa,se=$('sSteer');
   if(Math.abs(sd)<2){se.textContent='On target';se.style.color='var(--go)'}
   else{se.textContent=(sd>0?'▼ Down ':'▲ Up ')+Math.abs(sd).toFixed(0)+'°';se.style.color='var(--warn)'}
-  $('sSteerL').textContent=`TWA ${twa.toFixed(0)}°, target ${tA.toFixed(0)}° `+(vmgLeg?(up?'upwind VMG':'downwind VMG'):'from route');
+  $('sSteerL').textContent='';
   // manoeuvre loss: progress up or down wind over 20 s after a tack or gybe, against target VMG, current removed
   // tacking angle: heading before the tack vs heading once settled 15 s after
   if(sim.prevSide&&side!==sim.prevSide&&up&&sim.prevH!=null)sim.tk={h0:sim.prevH,t0:sim.t};
@@ -822,7 +822,7 @@ function raceTiles(){
     if(l==='SOG'){sb=sim&&sim.twa!=null?`AWS ${sim.aws.toFixed(1)} · TWS ${(+sim.w.tws).toFixed(1)} kn`:'';return`<div><span class="lab">SOG</span><span class="num">${esc(sp)}${sim&&sim.spds?`<small class="br2">median ${median(sim.spds).toFixed(1)} kn</small>`:''}</span><span class="sub">${esc(sb)}</span></div>`}
     if(l==='Next'){const nt=sim?sim.nextTxt||'Hold':'--',[a,b]=nt.split('\u0001');return`<div><span class="lab">Next</span><span class="num">${esc(a)}${b?`<small class="br2">${esc(b.trim())}</small>`:''}</span><span class="sub" style="white-space:normal">${esc(sim&&sim.markTxt?sim.markTxt:'')}</span></div>`}
     if(l==='Wind'){const gc=$('sGust').style.color;return`<div><span class="lab">Wind</span><span class="num">${Math.round(w.twd)%360}° ${(+w.tws).toFixed(0)}<small class="br">&nbsp;kn&ensp;&ensp;[<span style="color:${gc||'inherit'}">${esc($('sGust').textContent)}</span>]</small></span><span class="sub">${esc($('sGustL').textContent)}</span></div>`}
-    return`<div><span class="lab">${l}</span><span class="num" style="color:${col||'inherit'}${val.length>9&&!val.includes(' [')&&!val.includes('\u0001')?';font-size:2.6em':''}">${val.includes('\u0001')?esc(val.split('\u0001')[0])+'<small class="br">'+esc(val.split('\u0001')[1])+'</small>':val.includes(' [')?esc(val.split(' [')[0])+'<small class="br"> ['+esc(val.split(' [')[1])+'</small>':esc(val)}</span><span class="sub${l==='Steer'?' big':''}">${esc(sb)}</span></div>`}).join('')}
+    return`<div><span class="lab">${l}</span><span class="num" style="color:${col||'inherit'}${val.length>9&&!val.includes(' [')&&!val.includes('\u0001')?';font-size:2.6em':''}">${val.includes('\u0001')?esc(val.split('\u0001')[0])+'<small class="br">'+esc(val.split('\u0001')[1])+'</small>':val.includes(' [')?esc(val.split(' [')[0])+'<small class="br"> ['+esc(val.split(' [')[1])+'</small>':esc(val)}</span>${sb?`<span class="sub${l==='Steer'?' big':''}">${esc(sb)}</span>`:''}</div>`}).join('')}
 // size the race tiles: a base size from the tile box (on resize or orientation change only), then shrink a tile as a whole if its content overflows
 function tileBase(){const t=$('rtiles').querySelector('div:not([style*="none"])');if(!t)return;const r=t.getBoundingClientRect();if(!r.height)return;
   $('rtiles').style.setProperty('--fs',Math.max(9,Math.min(40,Math.min(r.height/7.4,r.width/10.5))).toFixed(1)+'px')}
@@ -842,7 +842,8 @@ const closeRace=()=>{$('race').hidden=true;restoreMap();if(!(sim&&sim.live))wire
 $('rChart').onclick=()=>setRaceMode('chart');
 // zoom buttons: about the chart centre, x1.5 a tap; Fit course resets
 const zoomBy=f=>{if(mapOn){f>1?map.zoomIn():map.zoomOut();return}if(!view)return;const W=cv.clientWidth/2,H=cv.clientHeight/2;view.ox=W-(W-view.ox)*f;view.oy=H-(H-view.oy)*f;view.k*=f;view.user=true;draw()};
-$('rZin').onclick=()=>zoomBy(1.5);$('rZout').onclick=()=>zoomBy(1/1.5);
+// act on finger-down, before the chart's pan/pinch handler can capture the pointer and swallow the click
+[['rZin',1.5],['rZout',1/1.5]].forEach(([id,f])=>$(id).addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();zoomBy(f)}));
 $('rFit').onclick=()=>{if(raceMode!=='chart')setRaceMode('chart');if(mapOn)centre();else{view=null;draw()}};$('rNum').onclick=()=>setRaceMode('nums');
 $('rStart').onclick=()=>$('run').click();
 
@@ -1110,7 +1111,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v20';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v21';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
