@@ -59,6 +59,7 @@ th:first-child,td:first-child{text-align:left}
 #lp td,#lp th{text-align:center;padding:6px 4px;font-variant-numeric:tabular-nums}#lp td.g{color:var(--go)}#lp td.b{color:var(--acc)}#lp td.e{color:var(--line)}
 #race{touch-action:none;position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 8px 8px}
 #race[hidden]{display:none}
+#rmap.locked #mw{pointer-events:none}#rmap.locked #rzoom{display:none}#rLock.on{background-color:var(--warn);color:#211;background-image:linear-gradient(#9a6b00,#9a6b00)}
 #rzoom{position:absolute;right:10px;bottom:10px;z-index:4;display:flex;flex-direction:column;gap:10px}#rzoom button{width:60px;height:60px;min-height:60px;border-radius:14px;font:800 34px/1 Barlow,sans-serif;background:rgba(244,251,255,.92);color:#04202c;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.4);touch-action:manipulation}
 #rtoast{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:5;background:var(--go);color:#022;font:700 20px Barlow,sans-serif;border-radius:14px;padding:10px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.4)}#rtoast[hidden]{display:none}#rtoast button{background:#022;color:var(--go);min-height:40px}
 #rbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
@@ -259,7 +260,7 @@ button.lock.open{background:var(--warn);color:#211}
   <div id="rbar">
     <div class="seg"><button id="rChart">Chart</button><button id="rNum">Numbers</button></div>
     <span id="rfault" hidden title="A data feed has a problem: see the Numbers view or the data log"></span><span id="rclock" class="num">--:--</span>
-    <button id="rFit">Fit course</button><button id="rStart" class="main">Start race</button><button id="rMark" class="lock">Hold: mark rounded</button><button id="raceClose" class="lock">Hold to exit</button>
+    <button id="rLock" class="lock">Hold: lock chart</button><button id="rFit">Fit course</button><button id="rStart" class="main">Start race</button><button id="rMark" class="lock">Hold: mark rounded</button><button id="raceClose" class="lock">Hold to exit</button>
     <div id="rlights" class="lights"></div>
   </div>
   <div id="rtoast" hidden></div>
@@ -840,7 +841,8 @@ function fitTiles(){for(const d of $('rtiles').children){if(!d.offsetParent)cont
 new ResizeObserver(()=>{if($('race').hidden)return;tileBase();fitTiles()}).observe($('rtiles'));
 // chart view, landscape: as many tiles as fit at a readable size beside the chart (3 to 6)
 new ResizeObserver(()=>{const r=$('race'),h=$('rbody').clientHeight,n=matchMedia('(orientation:portrait)').matches?6:Math.max(3,Math.min(6,Math.floor(h/115)));['t3','t4','t5'].forEach(c=>r.classList.toggle(c,c==='t'+n))}).observe($('rbody'));
-let lastTiles='';function raceUpdate(){if($('race').hidden||document.hidden)return;$('rFit').hidden=raceMode!=='chart';$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);const th=raceTiles();if(th!==lastTiles){const first=!lastTiles;lastTiles=th;$('rtiles').innerHTML=th;if(first)tileBase();fitTiles()}$('rclock').textContent=sim?fmt(sim.t):'--:--'}
+let chartLocked=false;
+let lastTiles='';function raceUpdate(){if($('race').hidden||document.hidden)return;$('rFit').hidden=raceMode!=='chart'||chartLocked;$('rLock').hidden=raceMode!=='chart';$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);const th=raceTiles();if(th!==lastTiles){const first=!lastTiles;lastTiles=th;$('rtiles').innerHTML=th;if(first)tileBase();fitTiles()}$('rclock').textContent=sim?fmt(sim.t):'--:--'}
 function setRaceMode(m){raceMode=m;st.raceMode=m;save();$('race').classList.remove('chart','nums');$('race').classList.add(m==='chart'?'chart':'nums');
   $('rChart').classList.toggle('on',m==='chart');$('rNum').classList.toggle('on',m!=='chart');
   if(m==='chart'){if(!mwHome){mwHome=document.createComment('mw');$('mw').before(mwHome)}$('rmap').append($('mw'))}else restoreMap();
@@ -1082,6 +1084,9 @@ function roundMark(auto){const c=cond(),m=marks[sim.leg];sim.wrongSide=false;$('
   $('rtoast').onclick=e=>{if(e.target.id!=='rUndo'||!sim||!sim.live)return;sim.leg=Math.max(1,sim.leg-1);sim.armed=false;sim.lastD=null;sim.away=0;reroute(cond());dlog('race','Rounding undone, back to '+marks[sim.leg].n,'info');$('rtoast').hidden=true;status(sim.h,0,sim.twa||0);draw();raceUpdate()};
   if(sim.leg>=marks.length){finish();return}reroute(c);status(sim.h,0,sim.twa||0);draw();raceUpdate()}
 holdButton($('rMark'),()=>!!(sim&&sim.live),()=>roundMark());
+// chart lock: holding locks or unlocks; while locked the chart ignores touch (no pan, pinch, zoom or fit) but keeps updating live
+holdButton($('rLock'),()=>true,()=>{chartLocked=!chartLocked;$('rmap').classList.toggle('locked',chartLocked);$('rLock').classList.toggle('on',chartLocked);
+  $('rLock').textContent=chartLocked?'🔒 Hold: unlock chart':'Hold: lock chart';dlog('race',chartLocked?'Chart locked':'Chart unlocked','info');raceUpdate()});
 
 // one heartbeat for lights and minute summaries; slows down when nothing is live
 let beatN=0;const beatIv=setInterval(()=>{if(document.hidden)return;beatN++;const live=GPS.id!=null||CAL.dev;if(!live&&beatN%5)return;
@@ -1120,7 +1125,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v31';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v32';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
