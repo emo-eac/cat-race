@@ -116,7 +116,6 @@ button.lock.open{background:var(--warn);color:#211}
   <div id="panels" aria-label="Show panels"><span class="lab">Show</span><button data-p="chartP">Chart</button><button data-p="condP">Conditions</button><button data-p="polP">Polars</button><button data-p="liveP">Instruments</button><button data-p="logP">Data log</button><button id="quit" class="lock" style="margin-left:auto">Hold to close app</button></div>
   <div id="lights" class="lights" aria-label="Data sources"></div>
   <h1>Cat Race <small id="appv" style="font:500 13px Barlow,sans-serif;color:var(--dim)"></small></h1>
-  <p>Fastest route round the course from your polars, wind and current, with tack and gybe points. Tap Build course, then tap the marks on the map in order (buoys or anywhere), or drag marks. Tap the status lights to open the data log. Run the race to watch it re-route as the wind shifts.</p>
 </header>
 
 <section>
@@ -1112,7 +1111,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v23';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v24';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
