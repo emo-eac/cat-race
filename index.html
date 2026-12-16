@@ -488,8 +488,9 @@ function draw(){
   // course rhumb lines
   ctx.strokeStyle=wireOn||sim?'rgba(156,195,211,.25)':'rgba(244,251,255,.85)';ctx.lineWidth=wireOn||sim?1:2.5;ctx.beginPath();marks.forEach((m,i)=>i?ctx.lineTo(sx(m),sy(m)):ctx.moveTo(sx(m),sy(m)));ctx.stroke();
   // plan
-  if(plan){ctx.lineWidth=3;ctx.strokeStyle='#ff5a1f';ctx.beginPath();plan.forEach((l,li)=>l.pts.forEach((p,i)=>(i||li)?ctx.lineTo(sx(p),sy(p)):ctx.moveTo(sx(p),sy(p))));ctx.stroke();
-    ctx.fillStyle='#fff';plan.forEach(l=>l.pts.forEach((p,i)=>{const a=l.pts[i-1];if(a&&a.s&&p.s!==a.s){ctx.beginPath();ctx.arc(sx(a),sy(a),4,0,7);ctx.fill()}}))}
+  // route: port-tack boards orange, starboard-tack boards cyan, so each board stands out even when it is short
+  if(plan){ctx.lineWidth=3.5;ctx.lineCap='round';let prev=null;
+    plan.forEach(l=>l.pts.forEach(p=>{if(prev){ctx.strokeStyle=p.s>0?'#ff5a1f':'#3ec6ff';ctx.beginPath();ctx.moveTo(sx(prev),sy(prev));ctx.lineTo(sx(p),sy(p));ctx.stroke()}prev=p}));ctx.lineCap='butt'}
   // track
   if(sim){ctx.strokeStyle='#2fe08a';ctx.lineWidth=2.5;ctx.beginPath();sim.track.forEach((p,i)=>i?ctx.lineTo(sx(p),sy(p)):ctx.moveTo(sx(p),sy(p)));ctx.stroke();
     const b=sim.pos,h=sim.h*D;ctx.save();ctx.translate(sx(b),sy(b));ctx.rotate(h);ctx.fillStyle='#2fe08a';ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(7,8);ctx.lineTo(-7,8);ctx.closePath();ctx.fill();ctx.restore()}
@@ -508,6 +509,11 @@ function draw(){
     ctx.textAlign='left';ctx.font='600 13px Barlow,sans-serif';lbl(m.n,x,y,'#f4fbff');x+=nw+5;
     if(sides.length){ctx.font='800 13px Barlow,sans-serif';
       sides.forEach((r,k)=>{if(k){lbl('/',x,y,'#9cc3d3');x+=ctx.measureText('/').width}lbl(r==='s'?'S':'P',x,y,r==='s'?'#2fe08a':'#ff3b3b');x+=ctx.measureText(r==='s'?'S':'P').width});ctx.font='600 13px Barlow,sans-serif'}});
+  // tack and gybe points mid-leg (not the turn at a mark), drawn over everything as a bold asterisk so one close to a mark still shows
+  if(plan){ctx.font='900 30px Barlow,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    plan.forEach(l=>l.pts.forEach((p,i)=>{const a=l.pts[i-1];if(i<2||!(a&&a.s&&p.s!==a.s))return;
+      const X=sx(a),Y=sy(a)+5;ctx.lineJoin='round';ctx.lineWidth=5;ctx.strokeStyle='#000';ctx.strokeText('*',X,Y);ctx.fillStyle='#fff';ctx.fillText('*',X,Y)}));
+    ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.font='600 13px Barlow,sans-serif'}
   // wind arrow
   const ax=W-46,ay=46,wd=w.twd*D;ctx.save();ctx.translate(ax,ay);ctx.rotate(wd);ctx.strokeStyle='#f4fbff';ctx.lineWidth=3;
   const arrow=()=>{ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(0,22);ctx.moveTo(-8,12);ctx.lineTo(0,22);ctx.lineTo(8,12);ctx.stroke()};ctx.lineCap='round';ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=7;arrow();ctx.strokeStyle='#f4fbff';ctx.lineWidth=3;arrow();ctx.restore();
@@ -1196,7 +1202,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v43';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v45';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');

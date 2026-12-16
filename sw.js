@@ -1,5 +1,5 @@
 // Cat Race offline cache. Bump V when the app changes.
-const V='catrace-v43',TILES='catrace-tiles';
+const V='catrace-v45',TILES='catrace-tiles';
 const SHELL=['./','index.html','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png',
   'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js','https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css'];
 const TILE_HOSTS=['tile.openstreetmap.org','tiles.openseamap.org','server.arcgisonline.com'];
