@@ -131,6 +131,8 @@ button.lock.open{background:var(--warn);color:#211}
     <button id="markUndo" hidden>Undo last mark</button>
     <button id="markClear" class="lock">Hold: clear course</button>
     <button id="centre">Centre on course</button>
+    <button id="wl">Windward-leeward</button>
+    <button id="tri">Triangle</button>
   </div>
   <p id="mapmsg"></p>
   <div id="clist" aria-label="Course and rounding sides"></div>
@@ -158,8 +160,6 @@ button.lock.open{background:var(--warn);color:#211}
     <button class="main" id="run">Run race with shifts</button>
     <button id="raceOpen">Race screen</button>
     <button id="stop">Stop</button>
-    <button id="wl">Windward-leeward</button>
-    <button id="tri">Triangle</button>
   </div>
   <div id="live" class="hide">Route uses steady wind. The race run adds oscillating shifts and re-routes from where the boat is every 30 seconds, and at once on any shift of 4° or more.</div>
 </section>
@@ -1114,7 +1114,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v26';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v27';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
