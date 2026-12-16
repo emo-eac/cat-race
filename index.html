@@ -480,27 +480,32 @@ function draw(){
   const ax=W-46,ay=46,wd=w.twd*D;ctx.save();ctx.translate(ax,ay);ctx.rotate(wd);ctx.strokeStyle='#f4fbff';ctx.lineWidth=3;
   const arrow=()=>{ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(0,22);ctx.moveTo(-8,12);ctx.lineTo(0,22);ctx.lineTo(8,12);ctx.stroke()};ctx.lineCap='round';ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=7;arrow();ctx.strokeStyle='#f4fbff';ctx.lineWidth=3;arrow();ctx.restore();
   ctx.textAlign='center';lbl(Math.round(w.twd)%360+'° '+w.tws.toFixed(1)+' kn',ax,ay+40,'#f4fbff');ctx.textAlign='start';
+  // route status on the race chart, so a missing route is never silent
+  if(wireOn&&!sim&&routeMsg){ctx.font='600 13px Barlow,sans-serif';ctx.textAlign='left';lbl(routeMsg,12,20,plan?'#ffb08f':'#ff6b6b')}
   // scale
   const m100=100*pxPerM();ctx.strokeStyle='rgba(2,20,28,.85)';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(16,H-18);ctx.lineTo(16+m100,H-18);ctx.stroke();ctx.strokeStyle='#f4fbff';ctx.lineWidth=2;ctx.stroke();lbl('100 m',16,H-26,'#f4fbff');
 }
 
 // ---------- compute & render ----------
 const fmt=s=>{s=Math.round(s);const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0')};
-let routeSig='',routeMemo=null;
+let routeSig='',routeMemo=null,routeMsg='';
 function compute(){
   renderCourse();
   ids.forEach(i=>st[i]=$(i).value);st.pols[st.boat]=$('pol').value;st.marks=marks.map(m=>[m.n,Math.round(m.x),Math.round(m.y),m.r||'p']);st.origin=O;save();
   try{P=parsePolar($('pol').value);$('err').textContent='';const sig=st.boat+P.twa.length+'x'+P.tws.length+P.v.flat().join();if(sig!==polSig){polSig=sig;dlog('polar',`Polar OK for ${st.boat}: ${P.twa.length} angles × ${P.tws.length} wind speeds (${P.tws[0]}–${P.tws[P.tws.length-1]} kn)`)}}
-  catch(e){$('err').textContent=e.message;if(polSig!=='bad:'+e.message){polSig='bad:'+e.message;dlog('polar','Polar error: '+e.message,'bad')}return}
+  catch(e){$('err').textContent=e.message;routeMsg='No route: polar error ('+e.message+')';plan=null;draw();if(polSig!=='bad:'+e.message){polSig='bad:'+e.message;dlog('polar','Polar error: '+e.message,'bad')}return}
   const c=cond(),t=targets(c.tws);
   $('targets').innerHTML=`<div><div class="lab">Upwind target</div><div class="num">${t.up[0].toFixed(0)}° · ${t.up[1].toFixed(1)} kn</div><div class="lab">VMG ${t.up[2].toFixed(1)} kn</div></div><div><div class="lab">Downwind target</div><div class="num">${t.dn[0].toFixed(0)}° · ${t.dn[1].toFixed(1)} kn</div><div class="lab">VMG ${t.dn[2].toFixed(1)} kn</div></div>`;
+  routeMsg=marks.length<2?'No course: set marks on the course-setting chart':!(c.tws>0)?'No route: no wind data (wind speed is 0)':'';
   if(marks.length<2){plan=null;draw();return}
   // no routing on the course-setting screen: it runs when the race screen opens or a race starts (saves battery)
   if(!wireOn&&!sim){plan=null;draw();renderLog();return}
   // same course, wind, current and polar as last time: reuse the route instead of working it out again
   const rsig=JSON.stringify([marks,c,polSig,$('pol').value.length]);
   plan=rsig===routeSig&&routeMemo?routeMemo:routeCourse(1,marks[0],0,c,c);routeSig=rsig;routeMemo=plan;
-  if(!plan){$('err').textContent='No route found. Check the polars cover the wind speed and angles.';draw();return}
+  if(!plan){$('err').textContent='No route found. Check the polars cover the wind speed and angles.';routeMsg=routeMsg||'No route found: check the polar covers this wind ('+c.tws+' kn)';dlog('race',routeMsg,'bad');draw();return}
+  {let tk=0,gy=0;plan.forEach(l=>{for(let i=2;i<l.pts.length;i++)if(l.pts[i].s!==l.pts[i-1].s){const tw=Math.abs(((l.pts[i].h-c.twd+540)%360)-180);tw<90?tk++:gy++}});
+   routeMsg=`Optimised route ${fmt(plan.reduce((a,l)=>a+l.time,0))} · ${tk} tack${tk===1?'':'s'} · ${gy} gybe${gy===1?'':'s'}`}
   let T=0,Dd=0,TK=0,GY=0;const ALL=[];
   $('legRows').innerHTML=plan.map(l=>{const s=legStats(l,c);T+=l.time;Dd+=s.dist;TK+=s.tk;GY+=s.gy;ALL.push(...s.sog);
     return`<tr><td>${l.name}</td><td>${fmt(l.time)}</td><td>${Math.round(s.dist)} m</td><td>${s.tk} / ${s.gy}</td><td>${s.twa.toFixed(0)}°</td><td>${median(s.sog).toFixed(1)} kn</td><td>${s.sog.length?Math.min(...s.sog).toFixed(1)+' / '+Math.max(...s.sog).toFixed(1):'–'}</td></tr>`}).join('');
@@ -855,7 +860,7 @@ function setRaceMode(m){raceMode=m;st.raceMode=m;save();$('race').classList.remo
   if(m==='chart'){if(!mwHome){mwHome=document.createComment('mw');$('mw').before(mwHome)}$('rmap').append($('mw'))}else restoreMap();
   requestAnimationFrame(()=>{if(map)map.resize();view=null;draw();raceUpdate()})}
 function restoreMap(){if(mwHome){mwHome.replaceWith($('mw'));mwHome=null}}
-$('raceOpen').onclick=async()=>{if(building)$('build').click();wire(true);$('race').hidden=false;setRaceMode(raceMode);raceUpdate();try{await document.documentElement.requestFullscreen()}catch(e){}try{await navigator.wakeLock.request('screen')}catch(e){}};
+$('raceOpen').onclick=async()=>{if(building)$('build').click();if(wireOn&&!sim&&!plan)requestAnimationFrame(()=>setTimeout(compute,30));wire(true);$('race').hidden=false;setRaceMode(raceMode);raceUpdate();try{await document.documentElement.requestFullscreen()}catch(e){}try{await navigator.wakeLock.request('screen')}catch(e){}};
 const closeRace=()=>{$('race').hidden=true;restoreMap();if(!(sim&&sim.live))wire(false);try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})};
 $('rChart').onclick=()=>setRaceMode('chart');
 // zoom buttons: about the chart centre, x1.5 a tap; Fit course resets
@@ -1137,7 +1142,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v36';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v37';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
