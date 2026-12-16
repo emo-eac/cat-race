@@ -31,7 +31,7 @@ h2{font:600 18px/1.2 Barlow,sans-serif;margin:0 0 10px}
 #mapbar select{width:auto}#build.on{background:var(--warn);color:#211}
 #mapbar label.up{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font:600 16px Barlow,sans-serif;color:var(--ink);background:var(--line);border-radius:12px;min-height:44px;padding:6px 14px;cursor:pointer}
 #mapbar label.up input{position:absolute;opacity:0;inset:0;cursor:pointer}
-#clist{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}#clist button{min-height:40px;padding:4px 10px;font-size:15px;background:var(--bg);border:2px solid var(--line)}#clist b.p{color:var(--bad)}#clist b.s{color:var(--go)}#clist span{min-height:40px;display:inline-flex;align-items:center;padding:4px 10px;border-radius:12px;border:2px solid var(--line);color:var(--dim);font-size:15px}
+#clist{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}#clist button{min-height:48px;padding:4px 6px 4px 12px;font-size:15px;background:var(--bg);border:2px solid var(--line);touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;display:inline-flex;align-items:center;gap:8px}#clist b{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9px;font-size:20px;font-weight:800;color:#04202c}#clist b.p{background:var(--bad)}#clist b.s{background:var(--go)}#clist span{min-height:40px;display:inline-flex;align-items:center;padding:4px 10px;border-radius:12px;border:2px solid var(--line);color:var(--dim);font-size:15px}
 #mapmsg{font-size:13px;color:var(--dim);margin:0 0 8px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
 .stats div{background:var(--bg);border-radius:10px;padding:8px}
@@ -493,7 +493,9 @@ function compute(){
 }
 let tmr;const later=()=>{clearTimeout(tmr);tmr=setTimeout(compute,250)};
 ids.forEach(i=>$(i).addEventListener('input',later));$('pol').addEventListener('input',later);
-$('clist').onclick=e=>{const b=e.target.closest('button[data-i]');if(!b)return;const m=marks[+b.dataset.i];m.r=m.r==='s'?'p':'s';renderCourse();if(building)draw();else{compute();if(sim&&sim.live)reroute(cond())}};
+// instant P/S toggle: flip on finger-down, update this chip only, redraw the chart; save and any re-route run after the tapping stops
+let sideT=0;$('clist').addEventListener('pointerdown',e=>{const b=e.target.closest('button[data-i]');if(!b)return;e.preventDefault();const m=marks[+b.dataset.i];m.r=m.r==='s'?'p':'s';const k=b.querySelector('b');k.className=m.r;k.textContent=m.r==='s'?'S':'P';draw();
+  clearTimeout(sideT);sideT=setTimeout(()=>{st.marks=marks.map(m=>[m.n,Math.round(m.x),Math.round(m.y),m.r||'p']);save();if(sim&&sim.live)reroute(cond());else if(wireOn)compute()},600)});
 $('wl').onclick=()=>{stopSim();marks=COURSES.wl.map(toMark);compute()};
 $('tri').onclick=()=>{stopSim();marks=COURSES.tri.map(toMark);compute()};
 
@@ -1108,7 +1110,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v19';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v20';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
