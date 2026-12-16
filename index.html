@@ -56,7 +56,7 @@ th{color:var(--dim);font-weight:600;font-size:13px}
 th:first-child,td:first-child{text-align:left}
 .note{font-size:13px;color:var(--dim);margin:8px 0 0}
 #lp td,#lp th{text-align:center;padding:6px 4px;font-variant-numeric:tabular-nums}#lp td.g{color:var(--go)}#lp td.b{color:var(--acc)}#lp td.e{color:var(--line)}
-#race{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 8px 8px}
+#race{touch-action:none;position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 8px 8px}
 #race[hidden]{display:none}
 #rbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 #rbar .seg{display:flex;background:var(--panel);border-radius:12px;padding:3px;gap:3px}
@@ -245,7 +245,7 @@ button.lock.open{background:var(--warn);color:#211}
   <div id="rbar">
     <div class="seg"><button id="rChart">Chart</button><button id="rNum">Numbers</button></div>
     <span id="rclock" class="num">--:--</span>
-    <button id="rStart" class="main">Start race</button><button id="rMark" class="lock">Hold: mark rounded</button><button id="raceClose" class="lock">Hold to exit</button>
+    <button id="rFit">Fit course</button><button id="rStart" class="main">Start race</button><button id="rMark" class="lock">Hold: mark rounded</button><button id="raceClose" class="lock">Hold to exit</button>
     <div id="rlights" class="lights"></div>
   </div>
   <div id="rbody"><div id="rmap"></div><div id="rtiles"></div></div>
@@ -391,7 +391,7 @@ function median(a){if(!a.length)return 0;const b=[...a].sort((x,y)=>x-y),m=b.len
 // ---------- drawing ----------
 const cv=$('map'),ctx=cv.getContext('2d');let view=null,plan=null,sim=null;
 function fit(){
-  const pts=[...marks];if(!pts.length)pts.push({x:0,y:0},...buoys.map(b=>fromLL(b.lon,b.lat)));if(plan)plan.forEach(l=>l.pts.forEach(p=>pts.push(p)));if(sim)sim.track.forEach(p=>pts.push(p));
+  const pts=[...marks];if(!pts.length)pts.push({x:0,y:0},...buoys.map(b=>fromLL(b.lon,b.lat)));if(sim){if(sim.pos)pts.push(sim.pos)}else if(plan)plan.forEach(l=>l.pts.forEach(p=>pts.push(p)));
   let x0=Math.min(...pts.map(p=>p.x)),x1=Math.max(...pts.map(p=>p.x)),y0=Math.min(...pts.map(p=>p.y)),y1=Math.max(...pts.map(p=>p.y));
   const W=cv.clientWidth,H=cv.clientHeight,pad=40,span=Math.max(x1-x0,y1-y0,300);
   const k=Math.min((W-2*pad)/span,(H-2*pad)/span);
@@ -410,7 +410,7 @@ function draw(){
   if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
   if(!view||(!mapOn&&!sim&&!building))fit();
   // wire chart while racing: re-frame when the boat nears the edge
-  if(sim&&!mapOn&&sim.pos){const bx=sx(sim.pos),by=sy(sim.pos);if(bx<30||by<30||bx>W-30||by>H-30){fit()}}
+  if(sim&&!mapOn&&sim.pos){const bx=sx(sim.pos),by=sy(sim.pos);if(bx<30||by<30||bx>W-30||by>H-30){if(view.user){view.ox+=W/2-bx;view.oy+=H/2-by}else fit()}}
   const c=cond(),w=sim?sim.w:c;
   // laylines into each mark: tacking laylines on beats, gybing laylines on runs, both corrected for current
   if(P){const t=targets(w.tws),cc=cond();ctx.lineWidth=2;ctx.font='600 12px Barlow,sans-serif';
@@ -481,6 +481,17 @@ mw.addEventListener('pointermove',e=>{if(!drag)return;const r=mw.getBoundingClie
 const endDrag=()=>{if(drag){drag=null;if(mapOn)map.dragPan.enable();compute()}};
 mw.addEventListener('pointerup',endDrag,true);mw.addEventListener('pointercancel',endDrag,true);
 
+// pinch to zoom and drag to pan the wire chart; Fit course resets it
+{const pts=new Map();let last=null;
+  const st2=()=>{const a=[...pts.values()];if(a.length===1)return{x:a[0].x,y:a[0].y,d:0};const [p,q]=a;return{x:(p.x+q.x)/2,y:(p.y+q.y)/2,d:Math.hypot(p.x-q.x,p.y-q.y)}};
+  mw.addEventListener('pointerdown',e=>{if(!wireOn||mapOn||building||!view)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});last={...st2(),n:pts.size};try{mw.setPointerCapture(e.pointerId)}catch(_){}});
+  mw.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!view)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const n=st2(),r=mw.getBoundingClientRect();
+    if(last&&pts.size===last.n){view.ox+=n.x-last.x;view.oy+=n.y-last.y;
+      if(pts.size>1&&last.d>0){const f=Math.max(0.2,Math.min(5,n.d/last.d)),cx=n.x-r.left,cy=n.y-r.top;view.k*=f;view.ox=cx-(cx-view.ox)*f;view.oy=cy-(cy-view.oy)*f}
+      view.user=true;draw()}
+    last={...n,n:pts.size}});
+  const up=e=>{pts.delete(e.pointerId);last=pts.size?{...st2(),n:pts.size}:null};
+  mw.addEventListener('pointerup',up);mw.addEventListener('pointercancel',up)}
 // ---------- wire chart: no map tiles while racing, just marks, buoys, laylines, route and track ----------
 let wireOn=false,wireWasMap=false;
 function wire(on){if(on===wireOn)return;wireOn=on;
@@ -778,7 +789,7 @@ function raceTiles(){
     if(l==='Next'){const nt=sim?sim.nextTxt||'Hold':'--',[a,b]=nt.split('\u0001');return`<div><span class="lab">Next</span><span class="num">${esc(a)}${b?`<small class="br2">${esc(b.trim())}</small>`:''}</span><span class="sub" style="white-space:normal">${esc(sim&&sim.markTxt?sim.markTxt:'')}</span></div>`}
     if(l==='Wind'){const gc=$('sGust').style.color;return`<div><span class="lab">Wind</span><span class="num">${Math.round(w.twd)%360}° ${(+w.tws).toFixed(0)}<small class="br">&nbsp;kn&ensp;&ensp;[<span style="color:${gc||'inherit'}">${esc($('sGust').textContent)}</span>]</small></span><span class="sub">${esc($('sGustL').textContent)}</span></div>`}
     return`<div><span class="lab">${l}</span><span class="num" style="color:${col||'inherit'}${val.length>9&&!val.includes(' [')&&!val.includes('\u0001')?';font-size:clamp(26px,5.5vmin,72px)':''}">${val.includes('\u0001')?esc(val.split('\u0001')[0])+'<small class="br">'+esc(val.split('\u0001')[1])+'</small>':val.includes(' [')?esc(val.split(' [')[0])+'<small class="br"> ['+esc(val.split(' [')[1])+'</small>':esc(val)}</span><span class="sub${l==='Steer'?' big':''}">${esc(sb)}</span></div>`}).join('')}
-let lastTiles='';function raceUpdate(){if($('race').hidden||document.hidden)return;$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);const th=raceTiles();if(th!==lastTiles){lastTiles=th;$('rtiles').innerHTML=th}$('rclock').textContent=sim?fmt(sim.t):'--:--'}
+let lastTiles='';function raceUpdate(){if($('race').hidden||document.hidden)return;$('rFit').hidden=raceMode!=='chart';$('rStart').hidden=!!sim;$('rMark').hidden=!(sim&&sim.live);const th=raceTiles();if(th!==lastTiles){lastTiles=th;$('rtiles').innerHTML=th}$('rclock').textContent=sim?fmt(sim.t):'--:--'}
 function setRaceMode(m){raceMode=m;st.raceMode=m;save();$('race').className=m==='chart'?'chart':'nums';
   $('rChart').classList.toggle('on',m==='chart');$('rNum').classList.toggle('on',m!=='chart');
   if(m==='chart'){if(!mwHome){mwHome=document.createComment('mw');$('mw').before(mwHome)}$('rmap').append($('mw'))}else restoreMap();
@@ -786,7 +797,8 @@ function setRaceMode(m){raceMode=m;st.raceMode=m;save();$('race').className=m===
 function restoreMap(){if(mwHome){mwHome.replaceWith($('mw'));mwHome=null}}
 $('raceOpen').onclick=async()=>{wire(true);$('race').hidden=false;setRaceMode(raceMode);raceUpdate();try{await document.documentElement.requestFullscreen()}catch(e){}try{await navigator.wakeLock.request('screen')}catch(e){}};
 const closeRace=()=>{$('race').hidden=true;restoreMap();if(!(sim&&sim.live))wire(false);try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})};
-$('rChart').onclick=()=>setRaceMode('chart');$('rNum').onclick=()=>setRaceMode('nums');
+$('rChart').onclick=()=>setRaceMode('chart');
+$('rFit').onclick=()=>{if(raceMode!=='chart')setRaceMode('chart');if(mapOn)centre();else{view=null;draw()}};$('rNum').onclick=()=>setRaceMode('nums');
 $('rStart').onclick=()=>$('run').click();
 
 // ---------- panel switches, and locks so settings are not changed by accident while racing ----------
