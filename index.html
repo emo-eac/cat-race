@@ -85,7 +85,7 @@ th:first-child,td:first-child{text-align:left}
 #panels button{min-height:40px;background:var(--panel);color:var(--dim)}#panels button.on{background:var(--ink);color:var(--bg)}
 .ph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.ph h2{margin:0}
 fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.55}fieldset:disabled *{cursor:not-allowed}
-#panels #quit{background-color:#d91f1f;color:#fff;background-image:linear-gradient(#7a0c0c,#7a0c0c);background-repeat:no-repeat;background-size:0 100%}#panels #quit.holding{background-size:100% 100%}
+#topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}#appv{font:500 12px Barlow,sans-serif;color:var(--dim)}#topbar #quit{min-height:44px;background-color:#d91f1f;color:#fff;background-image:linear-gradient(#7a0c0c,#7a0c0c);background-repeat:no-repeat;background-size:0 100%}#topbar #quit.holding{background-size:100% 100%}
 button.lock{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;min-height:44px;background:var(--line);background-image:linear-gradient(var(--warn),var(--warn));background-repeat:no-repeat;background-size:0 100%}
 button.lock.holding{color:#211;background-size:100% 100%;transition:background-size 1.5s linear}
 button.lock.open{background:var(--warn);color:#211}
@@ -113,9 +113,9 @@ button.lock.open{background:var(--warn);color:#211}
 <body>
 <main>
 <header>
-  <div id="panels" aria-label="Show panels"><span class="lab">Show</span><button data-p="chartP">Chart</button><button data-p="condP">Conditions</button><button data-p="polP">Polars</button><button data-p="liveP">Instruments</button><button data-p="logP">Data log</button><button id="quit" class="lock" style="margin-left:auto">Hold to close app</button></div>
+  <div id="topbar"><small id="appv"></small><button id="quit" class="lock">Hold to close app</button></div>
+  <div id="panels" aria-label="Show panels"><span class="lab">Show</span><button data-p="chartP">Chart</button><button data-p="condP">Conditions</button><button data-p="polP">Polars</button><button data-p="liveP">Instruments</button><button data-p="logP">Data log</button></div>
   <div id="lights" class="lights" aria-label="Data sources"></div>
-  <h1>Cat Race <small id="appv" style="font:500 13px Barlow,sans-serif;color:var(--dim)"></small></h1>
 </header>
 
 <section>
@@ -1111,7 +1111,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 // updates: the new version installs in the background and the app reloads into it straight away, unless a race is running
-const APP_V='v24';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
+const APP_V='v25';$('appv').textContent='Version '+APP_V;dlog('race','App '+APP_V,'info');
 if('serviceWorker' in navigator&&location.protocol==='https:'){
   const had=!!navigator.serviceWorker.controller;let pending=false;
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{dlog('race','App saved for offline use','info');
