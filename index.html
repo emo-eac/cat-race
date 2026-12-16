@@ -109,7 +109,7 @@ button.lock.open{background:var(--warn);color:#211}
 <body>
 <main>
 <header>
-  <div id="panels" aria-label="Show panels"><span class="lab">Show</span><button data-p="chartP">Chart</button><button data-p="condP">Conditions</button><button data-p="polP">Polars</button><button data-p="liveP">Instruments</button><button data-p="logP">Data log</button></div>
+  <div id="panels" aria-label="Show panels"><span class="lab">Show</span><button data-p="chartP">Chart</button><button data-p="condP">Conditions</button><button data-p="polP">Polars</button><button data-p="liveP">Instruments</button><button data-p="logP">Data log</button><button id="quit" class="lock" style="margin-left:auto">Hold to close app</button></div>
   <div id="lights" class="lights" aria-label="Data sources"></div>
   <h1>Cat Race</h1>
   <p>Fastest route round the course from your polars, wind and current, with tack and gybe points. Tap Build course, then tap the marks on the map in order (buoys or anywhere), or drag marks. Tap the status lights to open the data log. Run the race to watch it re-route as the wind shifts.</p>
@@ -806,7 +806,7 @@ $('rStart').onclick=()=>$('run').click();
 // ---------- panel switches, and locks so settings are not changed by accident while racing ----------
 // panels added in later versions start switched on, without undoing anything the user hid
 st.show={chartP:1,condP:1,polP:1,liveP:1,logP:1,...(st.show||{})};
-function applyPanels(){document.querySelectorAll('#panels button').forEach(b=>{const on=!!st.show[b.dataset.p];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);$(b.dataset.p).classList.toggle('hide',!on)});
+function applyPanels(){document.querySelectorAll('#panels button[data-p]').forEach(b=>{const on=!!st.show[b.dataset.p];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);$(b.dataset.p).classList.toggle('hide',!on)});
   const side=document.querySelector('.side');side.classList.toggle('hide',!st.show.condP&&!st.show.polP);
   requestAnimationFrame(()=>{if(map)map.resize();view=null;draw()})}
 $('panels').onclick=e=>{const p=e.target.dataset&&e.target.dataset.p;if(!p)return;st.show[p]=st.show[p]?0:1;save();applyPanels()};
@@ -1022,7 +1022,7 @@ function roundMark(auto){const c=cond(),m=marks[sim.leg];dlog('race',`${auto?'Au
 holdButton($('rMark'),()=>!!(sim&&sim.live),()=>roundMark());
 
 // one heartbeat for lights and minute summaries; slows down when nothing is live
-let beatN=0;setInterval(()=>{if(document.hidden)return;beatN++;const live=GPS.id!=null||CAL.dev;if(!live&&beatN%5)return;
+let beatN=0;const beatIv=setInterval(()=>{if(document.hidden)return;beatN++;const live=GPS.id!=null||CAL.dev;if(!live&&beatN%5)return;
   if(CAL.dev&&CAL.last&&Date.now()-CAL.last.t<5000)$('calRead').textContent=`Calypso: AWS ${CAL.last.aws.toFixed(1)} kn · AWA ${Math.round(CAL.last.awa>180?CAL.last.awa-360:CAL.last.awa)}°${CAL.last.hdg!=null?' · HDG '+Math.round(CAL.last.hdg)+'° · heel '+Math.abs(CAL.last.roll-(+$('roll0').value||0)).toFixed(0)+'°':''}${CAL.bat!=null?' · battery '+CAL.bat+'%':''} · GPS: ${GPS.last?(GPS.last.sog/KN).toFixed(1)+' kn ±'+Math.round(GPS.last.acc)+' m':GPS.id!=null?'waiting':'off'}`;
   else $('calRead').textContent=`Calypso: ${CAL.dev?'connecting':'not connected'} · GPS: ${GPS.last&&GPS.id!=null?(GPS.last.sog/KN).toFixed(1)+' kn ±'+Math.round(GPS.last.acc)+' m':GPS.id!=null?'waiting':'off'}`;
   if(PH.on&&PH.g0){const hh=phoneHeel();if(!isNaN(hh))$('calRead').textContent+=' · phone heel '+Math.abs(hh).toFixed(0)+'°'}
@@ -1058,6 +1058,15 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(GPS.id!
 
 // installable app: cache the app so it opens with no signal
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(()=>dlog('race','App saved for offline use','info')).catch(()=>{});
+// close the app: stop and save everything first, then close the window (works for the installed app; a browser tab may refuse)
+function quitApp(){
+  try{if(sim){saveSession(sim.log);if(sim.live)dlog('race','Race saved at '+fmt(sim.t),'info');stopSim()}}catch(e){}
+  try{gpsStop()}catch(e){}try{if(CAL.dev){CAL.user=true;CAL.dev.gatt.disconnect();CAL.dev=null}}catch(e){}try{phoneOff()}catch(e){}
+  try{wakeLock&&wakeLock.release()}catch(e){}clearInterval(beatIv);compute();save();
+  document.body.innerHTML='<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#04202c;color:#9cc3d3;font:500 18px Barlow,sans-serif;text-align:center;padding:24px"><b style="color:#f4fbff;font-size:26px">Cat Race closed</b>GPS, Calypso and sensors are off and everything is saved.<br>If this screen stays, swipe the app away from recent apps.</div>';
+  try{ro.disconnect();if(map)map.remove()}catch(e){}window.onerror=()=>true;addEventListener('unhandledrejection',e=>e.preventDefault());
+  setTimeout(()=>{try{window.close()}catch(e){}},150)}
+holdButton($('quit'),()=>true,quitApp);
 runLabel();lights();
 
 setTimeout(setBase,0);
