@@ -58,6 +58,7 @@ th:first-child,td:first-child{text-align:left}
 #lp td,#lp th{text-align:center;padding:6px 4px;font-variant-numeric:tabular-nums}#lp td.g{color:var(--go)}#lp td.b{color:var(--acc)}#lp td.e{color:var(--line)}
 #race{touch-action:none;position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) 8px 8px}
 #race[hidden]{display:none}
+#rtoast{position:absolute;left:50%;top:70px;transform:translateX(-50%);z-index:5;background:var(--go);color:#022;font:700 20px Barlow,sans-serif;border-radius:14px;padding:10px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.4)}#rtoast[hidden]{display:none}#rtoast button{background:#022;color:var(--go);min-height:40px}
 #rbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 #rbar .seg{display:flex;background:var(--panel);border-radius:12px;padding:3px;gap:3px}
 #rbar .seg button{min-height:44px;background:transparent}#rbar .seg button.on{background:var(--ink);color:var(--bg)}
@@ -160,7 +161,7 @@ button.lock.open{background:var(--warn);color:#211}
     <label>Race source<select id="src"><option value="live">Live: GPS + Calypso</option><option value="sim">Simulation (practice)</option></select></label>
     <label>Heading from<select id="hdgSrc"><option value="gps">GPS course</option><option value="cal">Calypso compass (Portable only)</option></select></label>
     <label>AWA offset (°)<input id="awaOff" type="number" value="0" min="-30" max="30"></label>
-    <label>Mark rounded within (m)<input id="mrad" type="number" value="25" min="5" max="100"></label>
+    <label>Mark zone radius (m)<input id="mrad" type="number" value="40" min="10" max="150"></label>
     <label>Upwind upwash correction (°)<input id="upw" type="number" value="0" min="-10" max="15" step="0.5"></label>
     <label>Heel zero (°)<input id="roll0" type="number" value="0" step="0.1"></label>
   </div>
@@ -248,6 +249,7 @@ button.lock.open{background:var(--warn);color:#211}
     <button id="rFit">Fit course</button><button id="rStart" class="main">Start race</button><button id="rMark" class="lock">Hold: mark rounded</button><button id="raceClose" class="lock">Hold to exit</button>
     <div id="rlights" class="lights"></div>
   </div>
+  <div id="rtoast" hidden></div>
   <div id="rbody"><div id="rmap"></div><div id="rtiles"></div></div>
 </div>
 
@@ -984,7 +986,13 @@ function liveTick(){
   if(sim.t%60===0){saveSession(sim.log);renderLog()}
   sim.h=h;sim.s=side;
   // mark rounding: inside the set radius
-  const m=marks[sim.leg];if(Math.hypot(m.x-pos.x,m.y-pos.y)<(+$('mrad').value||25)){roundMark();return}
+  // automatic rounding: arm inside the mark zone, confirm once the boat has passed the mark (beyond abeam along the incoming leg);
+  // a wide rounding (never inside the zone) still counts if it passes within twice the radius and then sails away for 5 s
+  {const m=marks[sim.leg],pv=marks[sim.leg-1],R=+$('mrad').value||40,d=Math.hypot(m.x-pos.x,m.y-pos.y);
+   const il=Math.hypot(m.x-pv.x,m.y-pv.y)||1,past=((pos.x-m.x)*(m.x-pv.x)+(pos.y-m.y)*(m.y-pv.y))/il>0;
+   if(d<R)sim.armed=true;
+   sim.away=d<2*R&&sim.lastD!=null&&d>sim.lastD?(sim.away||0)+1:0;sim.lastD=d;
+   if((sim.armed&&past)||(past&&sim.away>=5)){roundMark(true);return}}
   // re-route every 30 s if anything has moved, at once on a 4° shift; skip the work when nothing changed (saves battery, same answer)
   const sh=adiff(sim.w.twd,sim.rw),since=sim.t-sim.routeT,exp=tp?Math.hypot(tp.x-pos.x,tp.y-pos.y):99;
   if(sh>=4||(since>=30&&(sh>=1.5||Math.abs(sim.w.tws-sim.rws)>=0.7||exp>30))||since>=120)reroute(c);
@@ -1006,7 +1014,10 @@ function calibTrack(side,twa){
   if(n>=3)$('calApply').onclick=()=>{$('awaOff').value=sim.calSug.o;$('upw').value=sim.calSug.u;st.awaOff=sim.calSug.o;st.upw=sim.calSug.u;save();sim.cals=[];dlog('cal',`Calibration applied: offset ${sim.calSug.o}°, upwash ${sim.calSug.u}°`);$('calSug').textContent='Calibration applied. New suggestions build from the next tacks.'};
   dlog('cal',`Tack check ${n}: wind jumped ${split.toFixed(1)}°, AWA lopsided ${off.toFixed(1)}°`,'info')}
 function reroute(c){plan=routeCourse(sim.leg,sim.pos,sim.s,sim.w,c);sim.routeT=sim.t;sim.step=1;sim.reroutes++;sim.rw=sim.w.twd;sim.rws=sim.w.tws}
-function roundMark(){const c=cond(),m=marks[sim.leg];dlog('race',`Rounded ${m.n} at ${fmt(sim.t)}`,'info');sim.leg++;
+function toast(html,ms){const t=$('rtoast');t.innerHTML=html;t.hidden=false;clearTimeout(t._t);t._t=setTimeout(()=>t.hidden=true,ms||10000)}
+function roundMark(auto){const c=cond(),m=marks[sim.leg];dlog('race',`${auto?'Auto-detected':'Manual'}: rounded ${m.n} at ${fmt(sim.t)}`,'info');sim.leg++;sim.armed=false;sim.lastD=null;sim.away=0;
+  if(sim.leg<marks.length)toast(`✓ Rounded ${esc(m.n)}${auto?' (GPS)':''} · next ${esc(marks[sim.leg].n)} <button id="rUndo">Undo</button>`);
+  $('rtoast').onclick=e=>{if(e.target.id!=='rUndo'||!sim||!sim.live)return;sim.leg=Math.max(1,sim.leg-1);sim.armed=false;sim.lastD=null;sim.away=0;reroute(cond());dlog('race','Rounding undone, back to '+marks[sim.leg].n,'info');$('rtoast').hidden=true;status(sim.h,0,sim.twa||0);draw();raceUpdate()};
   if(sim.leg>=marks.length){finish();return}reroute(c);status(sim.h,0,sim.twa||0);draw();raceUpdate()}
 holdButton($('rMark'),()=>!!(sim&&sim.live),()=>roundMark());
 
